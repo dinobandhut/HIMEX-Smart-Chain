@@ -7,7 +7,7 @@
 | **New RPC URL** | `https://rpchimex.duckdns.org/rpc` |
 | **Chain ID** | `810161` (`0xc5cb1`) |
 | **Currency Symbol** | `HMX` |
-| **Block Explorer URL** | `https://exploretata.duckdns.org` |
+| **Block Explorer URL** | `https://explorerhimex.duckdns.org` |
 | **Info URL** | `https://himex.duckdns.org` |
 | **Logo (IPFS / Gateway)** | `https://gateway.pinata.cloud/ipfs/bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy` (`ipfs://bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy`) |
 

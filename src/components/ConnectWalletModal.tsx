@@ -60,7 +60,7 @@ interface WalletCatalogItem {
   renderIcon: () => React.ReactNode;
 }
 
-const LIVE_EXPLORER_URL = 'https://exploretata.duckdns.org';
+const LIVE_EXPLORER_URL = TATA_CHAIN_CONFIG.explorerUrl;
 
 function buildTargetDappUrl(isPrivatePreviewHost: boolean): string {
   if (typeof window === 'undefined' || isPrivatePreviewHost) {
@@ -625,7 +625,7 @@ export function ConnectWalletModal({
                   </span>
                   {isPrivatePreviewHost && (
                     <span className="text-[11px] font-mono text-slate-500 truncate">
-                      Mobile target: exploretata.duckdns.org
+                      Mobile target: {LIVE_EXPLORER_URL.replace(/^https?:\/\//i, '')}
                     </span>
                   )}
                 </div>

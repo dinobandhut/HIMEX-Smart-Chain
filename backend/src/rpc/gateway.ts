@@ -118,6 +118,19 @@ export function createRpcGatewayRouter(): Router {
     message: rpcError(null, -32005, 'Rate limit exceeded on HIMEX RPC gateway'),
   });
 
+  router.get('/', (_req: Request, res: Response) => {
+    res.json({
+      status: 'ok',
+      chainName: 'HIMEX Smart Chain',
+      symbol: 'HMX',
+      chainId: env.CHAIN_ID,
+      rpcUrl: 'https://rpchimex.duckdns.org/rpc',
+      explorerUrl: 'https://exploretata.duckdns.org',
+      infoUrl: 'https://himex.duckdns.org',
+      message: 'HIMEX Smart Chain JSON-RPC 2.0 gateway active (use HTTP POST for eth_* methods).',
+    });
+  });
+
   router.post('/', rpcLimiter, async (req: Request, res: Response) => {
     const body = req.body;
     const isBatch = Array.isArray(body);

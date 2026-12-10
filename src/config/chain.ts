@@ -4,7 +4,7 @@ export const TATA_CHAIN_CONFIG = {
   chainName: 'HIMEX Smart Chain',
   explorerName: 'HIMEX Explorer',
   rpcUrl: 'https://rpchimex.duckdns.org/rpc',
-  explorerUrl: 'https://exploretata.duckdns.org',
+  explorerUrl: 'https://explorerhimex.duckdns.org',
   infoUrl: 'https://himex.duckdns.org',
   logoUrl: 'https://gateway.pinata.cloud/ipfs/bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy',
   logoIpfsUri: 'ipfs://bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy',
@@ -40,11 +40,17 @@ export function getSavedEndpoints(): { rpcUrl: string; apiUrl: string } {
   }
 
   let savedRpc = window.localStorage.getItem(STORAGE_RPC_KEY)?.trim();
-  if (savedRpc && savedRpc.includes('rpctata.duckdns.org')) {
-    savedRpc = savedRpc.replace(/rpctata\.duckdns\.org/gi, 'rpchimex.duckdns.org');
+  if (savedRpc && (savedRpc.includes('rpctata.duckdns.org') || savedRpc.includes('exploretata.duckdns.org'))) {
+    savedRpc = savedRpc
+      .replace(/rpctata\.duckdns\.org/gi, 'rpchimex.duckdns.org')
+      .replace(/exploretata\.duckdns\.org/gi, 'rpchimex.duckdns.org');
     window.localStorage.setItem(STORAGE_RPC_KEY, savedRpc);
   }
-  const savedApi = window.localStorage.getItem(STORAGE_API_KEY)?.trim();
+  let savedApi = window.localStorage.getItem(STORAGE_API_KEY)?.trim();
+  if (savedApi && savedApi.includes('exploretata.duckdns.org')) {
+    savedApi = savedApi.replace(/exploretata\.duckdns\.org/gi, 'explorerhimex.duckdns.org');
+    window.localStorage.setItem(STORAGE_API_KEY, savedApi);
+  }
 
   const host = window.location.hostname.toLowerCase();
   const isPreviewHost = host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1';

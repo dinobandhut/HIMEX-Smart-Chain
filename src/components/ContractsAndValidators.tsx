@@ -424,7 +424,7 @@ export function ValidatorsView({
     const host = window.location.hostname.toLowerCase();
     const isPreviewHost = host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1';
     return {
-      effectiveApiUrl: isPreviewHost && apiUrl.includes(host) ? 'https://exploretata.duckdns.org/api/v1' : apiUrl,
+      effectiveApiUrl: isPreviewHost && apiUrl.includes(host) ? `${TATA_CHAIN_CONFIG.explorerUrl}/api/v1` : apiUrl,
       effectiveRpcUrl: isPreviewHost && rpcUrl.includes(host) ? TATA_CHAIN_CONFIG.rpcUrl : rpcUrl,
     };
   })();

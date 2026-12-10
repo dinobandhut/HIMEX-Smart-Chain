@@ -42,7 +42,7 @@ export function TokensView({
     const host = window.location.hostname.toLowerCase();
     const isPreviewHost = host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1';
     return {
-      apiUrl: isPreviewHost && apiUrl.includes(host) ? 'https://exploretata.duckdns.org/api/v1' : apiUrl,
+      apiUrl: isPreviewHost && apiUrl.includes(host) ? `${TATA_CHAIN_CONFIG.explorerUrl}/api/v1` : apiUrl,
       rpcUrl: isPreviewHost && rpcUrl.includes(host) ? TATA_CHAIN_CONFIG.rpcUrl : rpcUrl,
     };
   }, [apiUrl, rpcUrl]);

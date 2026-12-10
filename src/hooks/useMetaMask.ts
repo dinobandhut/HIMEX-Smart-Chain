@@ -309,10 +309,11 @@ export function useMetaMask(rpcUrl: string) {
 
   const ensureTataChain = useCallback(
     async (targetProvider: EthereumProvider, silentOnReject = false): Promise<boolean> => {
-      const explorerUrl =
-        typeof window !== 'undefined' && !window.location.hostname.endsWith('.run.app')
-          ? window.location.origin
-          : TATA_CHAIN_CONFIG.explorerUrl;
+      const explorerUrl = TATA_CHAIN_CONFIG.explorerUrl;
+      const rpcUrls =
+        walletPublicRpcUrl && walletPublicRpcUrl !== TATA_CHAIN_CONFIG.rpcUrl && walletPublicRpcUrl.startsWith('https://')
+          ? [TATA_CHAIN_CONFIG.rpcUrl, walletPublicRpcUrl]
+          : [TATA_CHAIN_CONFIG.rpcUrl];
       const iconUrls = [TATA_CHAIN_CONFIG.logoUrl, TATA_CHAIN_CONFIG.logoIpfsUri];
 
       const addChainParams = [
@@ -320,7 +321,7 @@ export function useMetaMask(rpcUrl: string) {
           chainId: TATA_CHAIN_CONFIG.chainIdHex,
           chainName: TATA_CHAIN_CONFIG.chainName,
           nativeCurrency: TATA_CHAIN_CONFIG.nativeCurrency,
-          rpcUrls: [walletPublicRpcUrl],
+          rpcUrls,
           blockExplorerUrls: [explorerUrl],
           iconUrls,
         },
@@ -547,7 +548,7 @@ export function useMetaMask(rpcUrl: string) {
           window.localStorage.setItem(STORAGE_WALLET_NAME_KEY, walletName);
           window.localStorage.removeItem(STORAGE_READONLY_ADDR_KEY);
         }
-        // Prompt TataService Chain 810161 setup smoothly; keep connected even if user cancels switch
+        // Prompt HIMEX Smart Chain (Chain 810161) setup smoothly; keep connected even if user cancels switch
         await ensureTataChain(provider, true);
         await refreshWalletInfo(provider, walletName);
         setIsModalOpen(false);
@@ -600,10 +601,9 @@ export function useMetaMask(rpcUrl: string) {
       setWcPairingUri(null);
       try {
         const { EthereumProvider: WcEthereumProvider } = await import('@walletconnect/ethereum-provider');
-        const explorerOrigin =
-          typeof window !== 'undefined' && !window.location.hostname.endsWith('.run.app')
-            ? window.location.origin
-            : TATA_CHAIN_CONFIG.explorerUrl;
+        const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+        const isPrivateHost = !host || host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1';
+        const explorerOrigin = isPrivateHost ? TATA_CHAIN_CONFIG.explorerUrl : window.location.origin;
 
         const wcProvider = await WcEthereumProvider.init({
           projectId: effectiveProjectId,

@@ -4,7 +4,7 @@
   "icon": "himex",
   "rpc": [
     "https://rpchimex.duckdns.org/rpc",
-    "https://exploretata.duckdns.org/rpc"
+    "https://explorerhimex.duckdns.org/rpc"
   ],
   "faucets": [],
   "nativeCurrency": {
@@ -23,7 +23,7 @@
   "explorers": [
     {
       "name": "HIMEX Explorer",
-      "url": "https://exploretata.duckdns.org",
+      "url": "https://explorerhimex.duckdns.org",
       "icon": "himex",
       "standard": "EIP3091"
     }

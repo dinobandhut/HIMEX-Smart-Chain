@@ -53,9 +53,9 @@ sudo systemctl status geth-tata lighthouse-bn-tata lighthouse-vc-tata tata-explo
 ```
 
 ## 4. Enable HTTPS (TLS) with Let's Encrypt
-Point your DNS `A` records (`rpchimex.duckdns.org`, `exploretata.duckdns.org`, `himex.duckdns.org`) to your server IP, then run:
+Point your DNS `A` records (`rpchimex.duckdns.org`, `explorerhimex.duckdns.org`, `himex.duckdns.org`) to your server IP, then run:
 ```bash
-sudo certbot --nginx -d rpchimex.duckdns.org -d exploretata.duckdns.org -d himex.duckdns.org
+sudo certbot --nginx -d rpchimex.duckdns.org -d explorerhimex.duckdns.org -d himex.duckdns.org
 ```
 
 ## 5. Encrypted Backup & Recovery

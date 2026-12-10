@@ -8,7 +8,7 @@ EVM-compatible Layer-1 Proof-of-Stake blockchain ecosystem powered by **Go-Ether
 - **Chain ID:** `810161` (`0xc5cb1`)
 - **Total Supply:** `1,000,000,000 HMX` (`10^27 Wei`)
 - **RPC URL:** `https://rpchimex.duckdns.org/rpc`
-- **Explorer URL:** `https://exploretata.duckdns.org`
+- **Explorer URL:** `https://explorerhimex.duckdns.org`
 - **Info URL:** `https://himex.duckdns.org`
 - **Logo:** `https://gateway.pinata.cloud/ipfs/bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy` (`ipfs://bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy`)
 - **Execution Client:** Go-Ethereum (`v1.14.12`, Cancun EVM active from Block 0)
