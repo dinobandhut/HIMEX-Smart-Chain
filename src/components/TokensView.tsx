@@ -43,7 +43,7 @@ export function TokensView({
     const isPreviewHost = host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1';
     return {
       apiUrl: isPreviewHost && apiUrl.includes(host) ? 'https://exploretata.duckdns.org/api/v1' : apiUrl,
-      rpcUrl: isPreviewHost && rpcUrl.includes(host) ? 'https://rpctata.duckdns.org/rpc' : rpcUrl,
+      rpcUrl: isPreviewHost && rpcUrl.includes(host) ? TATA_CHAIN_CONFIG.rpcUrl : rpcUrl,
     };
   }, [apiUrl, rpcUrl]);
 
@@ -303,7 +303,7 @@ export function TokensView({
         )}
       </div>
 
-      {/* Owner-Only Full Registry of Coins Created on TataService Blockchain */}
+      {/* Owner-Only Full Registry of Coins Created on HIMEX Smart Chain */}
       {isOwner ? (
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
@@ -316,7 +316,7 @@ export function TokensView({
                   Blockchain Coins Created (Owner Only)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Total ERC-20 coins created on TataService Blockchain:{' '}
+                  Total ERC-20 coins created on HIMEX Smart Chain:{' '}
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
                     {ownerTokens.length} {ownerTokens.length === 1 ? 'Coin' : 'Coins'}
                   </span>
@@ -355,14 +355,14 @@ export function TokensView({
                 {loadingOwnerTokens && ownerTokens.length === 0 && (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-sm text-slate-500">
-                      Scanning TataService Blockchain for created token contracts...
+                      Scanning HIMEX Smart Chain for created token contracts...
                     </td>
                   </tr>
                 )}
                 {!loadingOwnerTokens && ownerTokens.length === 0 && (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-sm text-slate-500">
-                      No custom ERC-20 coins created on-chain yet. Native coin TATA (1,000,000,000 TATA) is active at genesis.
+                      No custom ERC-20 coins created on-chain yet. Native coin HMX (1,000,000,000 HMX) is active at genesis.
                     </td>
                   </tr>
                 )}
@@ -424,7 +424,7 @@ export function TokensView({
               All Blockchain Created Coins Registry (Owner Wallet Only)
             </div>
             <p className="text-slate-600">
-              Total coin count and the full directory of all coins created on TataService Blockchain are restricted strictly to the owner wallet (
+              Total coin count and the full directory of all coins created on HIMEX Smart Chain are restricted strictly to the owner wallet (
               <span className="font-mono text-slate-800">{shortHash(TATA_CHAIN_CONFIG.ownerAddress, 6, 4)}</span>).
               Public wallets can search any address above.
             </p>

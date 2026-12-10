@@ -127,7 +127,7 @@ export function TokenTransferView({
     if (typeof window === 'undefined') return rpcUrl;
     const host = window.location.hostname.toLowerCase();
     if ((host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1') && rpcUrl.includes(host)) {
-      return 'https://exploretata.duckdns.org/rpc';
+      return TATA_CHAIN_CONFIG.rpcUrl;
     }
     return rpcUrl;
   })();
@@ -233,7 +233,7 @@ export function TokenTransferView({
         setAmount('0');
         return;
       }
-      // Leave small gas buffer (0.002 TATA)
+      // Leave small gas buffer (0.002 HMX)
       const safeMax = Math.max(0, numeric - 0.002);
       setAmount(safeMax.toFixed(6).replace(/\.?0+$/, ''));
     } else if (loadedToken) {
@@ -273,7 +273,7 @@ export function TokenTransferView({
     if (!isTataNetwork) {
       setTxStatus({
         type: 'error',
-        message: 'Switch your wallet network to TataService Blockchain (Chain ID 810161) first.',
+        message: 'Switch your wallet network to HIMEX Smart Chain (Chain ID 810161) first.',
       });
       return;
     }
@@ -305,7 +305,7 @@ export function TokenTransferView({
         const valueWei = parseEther(amtTrimmed);
         const balWei = await browserProv.getBalance(walletAccount);
         if (valueWei > balWei) {
-          throw new Error(`Insufficient TATA balance (Available: ${formatEther(balWei)} TATA).`);
+          throw new Error(`Insufficient HMX balance (Available: ${formatEther(balWei)} HMX).`);
         }
 
         setTxStatus({ type: 'info', message: 'Waiting for wallet signature...' });
@@ -321,7 +321,7 @@ export function TokenTransferView({
         await tx.wait(1);
         setTxStatus({
           type: 'success',
-          message: `Sent ${amtTrimmed} TATA successfully.`,
+          message: `Sent ${amtTrimmed} HMX successfully.`,
           hash: tx.hash,
         });
         setAmount('');
@@ -370,13 +370,13 @@ export function TokenTransferView({
         <div className="flex items-center gap-3.5">
           <img
             src={TATA_CHAIN_CONFIG.logoUrl}
-            alt="TATA"
+            alt="HMX"
             className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
           />
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Token Transfer &amp; Receive</h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Send or receive native TATA coin and any ERC-20 token on {TATA_CHAIN_CONFIG.chainName} (Chain ID 810161)
+              Send or receive native HMX coin and any ERC-20 token on {TATA_CHAIN_CONFIG.chainName} (Chain ID 810161)
             </p>
           </div>
         </div>
@@ -392,7 +392,7 @@ export function TokenTransferView({
               <span className="font-mono">{shortHash(walletAccount, 6, 4)}</span>
               {balanceTata !== null && (
                 <span className="font-mono font-semibold text-teal-800 tabular-nums">
-                  · {Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                  · {Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                 </span>
               )}
             </button>
@@ -459,14 +459,14 @@ export function TokenTransferView({
                 >
                   <img
                     src={TATA_CHAIN_CONFIG.logoUrl}
-                    alt="TATA"
+                    alt="HMX"
                     className="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0"
                   />
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold">Native TATA</div>
+                    <div className="text-xs font-semibold">Native HMX</div>
                     <div className="text-[11px] font-mono text-slate-500 truncate tabular-nums">
                       {balanceTata !== null
-                        ? `${Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA`
+                        ? `${Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX`
                         : 'Gas & Native Coin'}
                     </div>
                   </div>
@@ -509,7 +509,7 @@ export function TokenTransferView({
                         type="text"
                         value={tokenAddressInput}
                         onChange={(e) => setTokenAddressInput(e.target.value)}
-                        placeholder="0x... (e.g. WTATA or custom token address)"
+                        placeholder="0x... (e.g. WHMX or custom token address)"
                         className="flex-1 px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700"
                       />
                       <button
@@ -603,7 +603,7 @@ export function TokenTransferView({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-medium text-slate-700">
-                      Amount ({assetType === 'native' ? 'TATA' : loadedToken?.symbol || 'Token'})
+                      Amount ({assetType === 'native' ? 'HMX' : loadedToken?.symbol || 'Token'})
                     </label>
                     <button
                       type="button"
@@ -641,7 +641,7 @@ export function TokenTransferView({
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-md transition-colors"
                   >
                     <Network className="w-4 h-4" />
-                    <span>Switch Wallet to TataService (Chain 810161)</span>
+                    <span>Switch Wallet to HIMEX Smart Chain (Chain 810161)</span>
                   </button>
                 ) : (
                   <button
@@ -653,7 +653,7 @@ export function TokenTransferView({
                       {sending
                         ? 'Processing Transfer...'
                         : assetType === 'native'
-                          ? 'Send TATA'
+                          ? 'Send HMX'
                           : `Send ${loadedToken?.symbol || 'Token'}`}
                     </span>
                     <ArrowUpRight className="w-4 h-4" />
@@ -732,7 +732,7 @@ export function TokenTransferView({
 
           {!walletAccount ? (
             <div className="p-6 text-center text-xs text-slate-500">
-              Connect a wallet to inspect recent incoming and outgoing TATA transfers.
+              Connect a wallet to inspect recent incoming and outgoing HMX transfers.
             </div>
           ) : historyLoading && recentTxs.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">Loading recent transfers...</div>

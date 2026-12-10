@@ -1,6 +1,6 @@
-# Ubuntu 24.04 LTS Production Deployment Guide — TataService Blockchain
+# Ubuntu 24.04 LTS Production Deployment Guide — HIMEX Smart Chain
 
-This guide covers deploying **TataService Blockchain (Chain ID `810161`, Native Coin `TATA`, Total Supply `1,000,000,000 TATA`)** onto an Ubuntu 24.04 LTS server (`x86_64`).
+This guide covers deploying **HIMEX Smart Chain (Chain ID `810161`, Native Coin `HMX`, Total Supply `1,000,000,000 HMX`)** onto an Ubuntu 24.04 LTS server (`x86_64`).
 
 ## 1. Hardware & Cloud Firewall Prerequisites
 - **Recommended Production Validator:** 4 vCPU, 8–16 GB RAM, 200+ GB NVMe SSD.
@@ -18,7 +18,7 @@ This guide covers deploying **TataService Blockchain (Chain ID `810161`, Native 
    cp network/.env.node.example .env
    nano .env
    ```
-3. Verify total supply math (`1,000,000,000 TATA`):
+3. Verify total supply math (`1,000,000,000 HMX`):
    ```bash
    node network/scripts/verify-genesis-supply.mjs
    ```
@@ -53,9 +53,9 @@ sudo systemctl status geth-tata lighthouse-bn-tata lighthouse-vc-tata tata-explo
 ```
 
 ## 4. Enable HTTPS (TLS) with Let's Encrypt
-Point your DNS `A` record (e.g., `rpc.yourdomain.com` / `explorer.yourdomain.com`) to your server IP, then run:
+Point your DNS `A` records (`rpchimex.duckdns.org`, `exploretata.duckdns.org`, `himex.duckdns.org`) to your server IP, then run:
 ```bash
-sudo certbot --nginx -d rpc.yourdomain.com -d explorer.yourdomain.com
+sudo certbot --nginx -d rpchimex.duckdns.org -d exploretata.duckdns.org -d himex.duckdns.org
 ```
 
 ## 5. Encrypted Backup & Recovery

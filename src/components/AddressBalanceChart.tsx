@@ -127,13 +127,13 @@ export function AddressBalanceChart({ client, detail }: AddressBalanceChartProps
         <div className="flex items-center gap-2.5">
           <img
             src={TATA_CHAIN_CONFIG.logoUrl}
-            alt="TATA"
+            alt="HMX"
             className="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0"
           />
           <div>
             <h2 className="text-base font-semibold text-slate-900">7-Day Balance Trend</h2>
             <p className="text-xs text-slate-500">
-              Daily historical TATA holdings from on-chain state
+              Daily historical HMX holdings from on-chain state
             </p>
           </div>
         </div>

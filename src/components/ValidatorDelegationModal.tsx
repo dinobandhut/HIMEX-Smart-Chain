@@ -228,7 +228,7 @@ export function ValidatorDelegationModal({
     }
     if (!isTataNetwork) {
       await onSwitchToTataChain();
-      throw new Error('Switch your wallet to TataService Blockchain (Chain 810161) and try again.');
+      throw new Error('Switch your wallet to HIMEX Smart Chain (Chain 810161) and try again.');
     }
     const browserProvider = new BrowserProvider(activeProvider);
     return browserProvider.getSigner();
@@ -300,7 +300,7 @@ export function ValidatorDelegationModal({
   const handleStake = (e: React.FormEvent) => {
     e.preventDefault();
     const wei = parseEther(stakeTata.trim() || '0');
-    void runContractTx(`Stake ${stakeTata} TATA on Validator #${target.validatorIndex}`, (c) =>
+    void runContractTx(`Stake ${stakeTata} HMX on Validator #${target.validatorIndex}`, (c) =>
       c.stake(BigInt(target.validatorIndex), target.pubkey, { value: wei })
     );
   };
@@ -309,12 +309,12 @@ export function ValidatorDelegationModal({
     e.preventDefault();
     const wei = parseEther(addCoinTata.trim() || '0');
     if (position && position.stakedWei === 0n) {
-      void runContractTx(`Initial Stake ${addCoinTata} TATA on Validator #${target.validatorIndex}`, (c) =>
+      void runContractTx(`Initial Stake ${addCoinTata} HMX on Validator #${target.validatorIndex}`, (c) =>
         c.stake(BigInt(target.validatorIndex), target.pubkey, { value: wei })
       );
       return;
     }
-    void runContractTx(`Add ${addCoinTata} TATA to Validator #${target.validatorIndex}`, (c) =>
+    void runContractTx(`Add ${addCoinTata} HMX to Validator #${target.validatorIndex}`, (c) =>
       c.addCoin(BigInt(target.validatorIndex), { value: wei })
     );
   };
@@ -328,7 +328,7 @@ export function ValidatorDelegationModal({
   const handleUnstake = (e: React.FormEvent) => {
     e.preventDefault();
     const wei = parseEther(unstakeTata.trim() || '0');
-    void runContractTx(`Unstake ${unstakeTata} TATA from Validator #${target.validatorIndex}`, (c) =>
+    void runContractTx(`Unstake ${unstakeTata} HMX from Validator #${target.validatorIndex}`, (c) =>
       c.unstake(BigInt(target.validatorIndex), wei)
     ).then(() => setUnstakeTata(''));
   };
@@ -340,13 +340,13 @@ export function ValidatorDelegationModal({
   };
 
   const handleClaimUnstaked = () => {
-    void runContractTx(`Claim Unstaked TATA from Validator #${target.validatorIndex}`, (c) =>
+    void runContractTx(`Claim Unstaked HMX from Validator #${target.validatorIndex}`, (c) =>
       c.claimUnstaked(BigInt(target.validatorIndex))
     );
   };
 
   const handleClaimAll = () => {
-    void runContractTx(`Claim All Available TATA from Validator #${target.validatorIndex}`, (c) =>
+    void runContractTx(`Claim All Available HMX from Validator #${target.validatorIndex}`, (c) =>
       c.claimAll(BigInt(target.validatorIndex))
     );
   };
@@ -354,7 +354,7 @@ export function ValidatorDelegationModal({
   const handleFundReserve = (e: React.FormEvent) => {
     e.preventDefault();
     const wei = parseEther(fundReserveTata.trim() || '0');
-    void runContractTx(`Fund ${fundReserveTata} TATA Reward Reserve`, (c) =>
+    void runContractTx(`Fund ${fundReserveTata} HMX Reward Reserve`, (c) =>
       c.fundRewardReserve({ value: wei })
     );
   };
@@ -410,7 +410,7 @@ export function ValidatorDelegationModal({
           {(!walletAccount || isReadOnly) && (
             <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-slate-700">
-                Connect your wallet to stake, add coins, renew, unstake, or claim TATA.
+                Connect your wallet to stake, add coins, renew, unstake, or claim HMX.
               </span>
               <button
                 type="button"
@@ -430,7 +430,7 @@ export function ValidatorDelegationModal({
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-md"
             >
               <Network className="w-4 h-4" />
-              <span>Switch Wallet to TataService Blockchain (Chain 810161)</span>
+              <span>Switch Wallet to HIMEX Smart Chain (Chain 810161)</span>
             </button>
           )}
 
@@ -535,7 +535,7 @@ export function ValidatorDelegationModal({
               <div className="pt-2 flex flex-col sm:flex-row sm:items-end gap-2">
                 <div className="sm:w-44">
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    Initial Reward Reserve (TATA)
+                    Initial Reward Reserve (HMX)
                   </label>
                   <input
                     type="number"
@@ -565,19 +565,19 @@ export function ValidatorDelegationModal({
               <div>
                 <div className="text-slate-500">Your Staked</div>
                 <div className="mt-1 font-mono font-semibold text-sm text-slate-900 tabular-nums">
-                  {formatTataDisplay(position.stakedWei)} TATA
+                  {formatTataDisplay(position.stakedWei)} HMX
                 </div>
               </div>
               <div>
                 <div className="text-slate-500">Accrued Rewards</div>
                 <div className="mt-1 font-mono font-semibold text-sm text-emerald-700 tabular-nums">
-                  {formatTataDisplay(position.pendingRewardWei, 6)} TATA
+                  {formatTataDisplay(position.pendingRewardWei, 6)} HMX
                 </div>
               </div>
               <div>
                 <div className="text-slate-500">Pending Unstake</div>
                 <div className="mt-1 font-mono font-semibold text-sm text-slate-900 tabular-nums">
-                  {formatTataDisplay(position.pendingUnstakeWei)} TATA
+                  {formatTataDisplay(position.pendingUnstakeWei)} HMX
                 </div>
               </div>
               <div>
@@ -626,10 +626,10 @@ export function ValidatorDelegationModal({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-medium text-slate-700">
-                    Stake Amount (TATA, min {minStakeNum} TATA)
+                    Stake Amount (HMX, min {minStakeNum} HMX)
                   </label>
                   <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                    Pool Total: {position ? formatTataDisplay(position.poolTotalStakedWei) : '0'} TATA
+                    Pool Total: {position ? formatTataDisplay(position.poolTotalStakedWei) : '0'} HMX
                   </span>
                 </div>
                 <input
@@ -649,7 +649,7 @@ export function ValidatorDelegationModal({
                       onClick={() => setStakeTata(preset)}
                       className="px-2.5 py-1 text-xs font-mono bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded"
                     >
-                      {preset} TATA
+                      {preset} HMX
                     </button>
                   ))}
                 </div>
@@ -658,7 +658,7 @@ export function ValidatorDelegationModal({
                 <span>
                   Estimated yearly reward ({aprPercent}% APR):{' '}
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {((Number(stakeTata || 0) * Number(aprPercent)) / 100).toFixed(2)} TATA/yr
+                    {((Number(stakeTata || 0) * Number(aprPercent)) / 100).toFixed(2)} HMX/yr
                   </span>
                 </span>
                 <span className="font-mono">
@@ -671,7 +671,7 @@ export function ValidatorDelegationModal({
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-md"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>{busy ? 'Processing...' : `Stake TATA on Validator #${target.validatorIndex}`}</span>
+                <span>{busy ? 'Processing...' : `Stake HMX on Validator #${target.validatorIndex}`}</span>
               </button>
             </form>
           )}
@@ -682,10 +682,10 @@ export function ValidatorDelegationModal({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-medium text-slate-700">
-                    Add More TATA Coins to Validator #{target.validatorIndex}
+                    Add More HMX Coins to Validator #{target.validatorIndex}
                   </label>
                   <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                    Current: {position ? formatTataDisplay(position.stakedWei) : '0'} TATA
+                    Current: {position ? formatTataDisplay(position.stakedWei) : '0'} HMX
                   </span>
                 </div>
                 <input
@@ -705,7 +705,7 @@ export function ValidatorDelegationModal({
                       onClick={() => setAddCoinTata(preset)}
                       className="px-2.5 py-1 text-xs font-mono bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded"
                     >
-                      +{preset} TATA
+                      +{preset} HMX
                     </button>
                   ))}
                 </div>
@@ -716,7 +716,7 @@ export function ValidatorDelegationModal({
                   {(
                     (position ? Number(formatEther(position.stakedWei)) : 0) + Number(addCoinTata || 0)
                   ).toLocaleString(undefined, { maximumFractionDigits: 4 })}{' '}
-                  TATA
+                  HMX
                 </span>
               </div>
               <button
@@ -729,8 +729,8 @@ export function ValidatorDelegationModal({
                   {busy
                     ? 'Processing...'
                     : position && position.stakedWei === 0n
-                      ? `Stake Initial ${addCoinTata || 0} TATA`
-                      : `Add ${addCoinTata || 0} TATA Coins`}
+                      ? `Stake Initial ${addCoinTata || 0} HMX`
+                      : `Add ${addCoinTata || 0} HMX Coins`}
                 </span>
               </button>
             </form>
@@ -743,13 +743,13 @@ export function ValidatorDelegationModal({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600">Current Staked Principal</span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {position ? formatTataDisplay(position.stakedWei) : '0'} TATA
+                    {position ? formatTataDisplay(position.stakedWei) : '0'} HMX
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600">Rewards Auto-Compounded on Renewal</span>
                   <span className="font-mono font-semibold text-emerald-700 tabular-nums">
-                    +{formatTataDisplay(claimableRewardWei, 6)} TATA
+                    +{formatTataDisplay(claimableRewardWei, 6)} HMX
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -761,7 +761,7 @@ export function ValidatorDelegationModal({
                 <div className="flex items-center justify-between pt-2 border-t border-slate-200">
                   <span className="font-medium text-slate-800">New Active Stake</span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {position ? formatTataDisplay(position.stakedWei + claimableRewardWei) : '0'} TATA
+                    {position ? formatTataDisplay(position.stakedWei + claimableRewardWei) : '0'} HMX
                   </span>
                 </div>
               </div>
@@ -782,9 +782,9 @@ export function ValidatorDelegationModal({
             <form onSubmit={handleUnstake} className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-medium text-slate-700">Unstake Amount (TATA)</label>
+                  <label className="text-xs font-medium text-slate-700">Unstake Amount (HMX)</label>
                   <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                    Available: {position ? formatTataDisplay(position.stakedWei) : '0'} TATA
+                    Available: {position ? formatTataDisplay(position.stakedWei) : '0'} HMX
                   </span>
                 </div>
                 <input
@@ -818,7 +818,7 @@ export function ValidatorDelegationModal({
               </div>
               <div className="text-xs text-slate-600">
                 After unstaking, go to the <span className="font-semibold text-slate-800">Claim</span> tab to
-                withdraw your TATA to your wallet (Unbonding:{' '}
+                withdraw your HMX to your wallet (Unbonding:{' '}
                 <span className="font-mono">
                   {position ? formatDuration(position.unbondingSeconds) : 'Instant'}
                 </span>
@@ -830,25 +830,25 @@ export function ValidatorDelegationModal({
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
               >
                 <ArrowDownToLine className="w-4 h-4" />
-                <span>{busy ? 'Unstaking...' : 'Unstake TATA'}</span>
+                <span>{busy ? 'Unstaking...' : 'Unstake HMX'}</span>
               </button>
             </form>
           )}
 
-          {/* Tab 5: Claim (Rewards + Unstaked TATA) */}
+          {/* Tab 5: Claim (Rewards + Unstaked HMX) */}
           {activeTab === 'claim' && (
             <div className="space-y-4">
               <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600">Claimable Staking Rewards</span>
                   <span className="font-mono font-semibold text-emerald-700 tabular-nums">
-                    {formatTataDisplay(claimableRewardWei, 6)} TATA
+                    {formatTataDisplay(claimableRewardWei, 6)} HMX
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600">Pending Unstaked Principal</span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {position ? formatTataDisplay(position.pendingUnstakeWei) : '0'} TATA{' '}
+                    {position ? formatTataDisplay(position.pendingUnstakeWei) : '0'} HMX{' '}
                     {position && position.pendingUnstakeWei > 0n && (
                       <span className="text-[11px] font-normal text-slate-500">
                         ({unstakeUnlocked ? 'Unlocked' : `Unlocks ${formatUnixDate(position.unstakeUnlockAt)}`})
@@ -859,7 +859,7 @@ export function ValidatorDelegationModal({
                 <div className="flex items-center justify-between pt-2 border-t border-slate-200">
                   <span className="text-slate-500">Pool Reward Reserve</span>
                   <span className="font-mono text-slate-700 tabular-nums">
-                    {position ? formatTataDisplay(position.rewardReserveWei) : '0'} TATA
+                    {position ? formatTataDisplay(position.rewardReserveWei) : '0'} HMX
                   </span>
                 </div>
               </div>
@@ -874,7 +874,7 @@ export function ValidatorDelegationModal({
                 <span>
                   {busy
                     ? 'Claiming...'
-                    : `Claim All (${formatTataDisplay(totalClaimableNowWei, 4)} TATA)`}
+                    : `Claim All (${formatTataDisplay(totalClaimableNowWei, 4)} HMX)`}
                 </span>
               </button>
 
@@ -904,7 +904,7 @@ export function ValidatorDelegationModal({
             <form onSubmit={handleFundReserve} className="pt-4 border-t border-slate-200 flex flex-wrap items-end gap-2">
               <div className="flex-1 min-w-[160px]">
                 <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                  Owner: Fund Reward Reserve (TATA)
+                  Owner: Fund Reward Reserve (HMX)
                 </label>
                 <input
                   type="number"

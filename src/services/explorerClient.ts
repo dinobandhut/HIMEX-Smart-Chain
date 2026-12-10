@@ -183,8 +183,8 @@ export class TataExplorerClient {
       const provider = this.getRpcProvider();
       const [blockNum, feeData] = await Promise.all([provider.getBlockNumber(), provider.getFeeData()]);
       return {
-        chainName: 'TataService Blockchain',
-        symbol: 'TATA',
+        chainName: 'HIMEX Smart Chain',
+        symbol: 'HMX',
         chainId: 810161,
         totalSupplyTata: '1000000000',
         latestBlock: blockNum,

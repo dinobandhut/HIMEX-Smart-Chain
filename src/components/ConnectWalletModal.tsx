@@ -395,7 +395,7 @@ export function ConnectWalletModal({
           <div className="flex items-center gap-2.5">
             <img
               src={TATA_CHAIN_CONFIG.logoUrl}
-              alt="TATA"
+              alt="HMX"
               className="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0"
             />
             <h2 id="connect-wallet-title" className="text-base font-semibold text-slate-900">
@@ -455,10 +455,10 @@ export function ConnectWalletModal({
                 </div>
 
                 <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Balance on TataService</span>
+                  <span className="text-slate-500">Balance on HIMEX Smart Chain</span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
                     {balanceTata !== null
-                      ? `${Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA`
+                      ? `${Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX`
                       : '—'}
                   </span>
                 </div>
@@ -570,7 +570,7 @@ export function ConnectWalletModal({
                   </div>
                   <p className="text-slate-600 leading-relaxed">
                     {isMobile
-                      ? 'Standard mobile browsers do not inject MetaMask automatically. Tap your wallet below to open Tata Explorer inside its Mobile DApp Browser and auto-connect.'
+                      ? 'Standard mobile browsers do not inject MetaMask automatically. Tap your wallet below to open HIMEX Explorer inside its Mobile DApp Browser and auto-connect.'
                       : 'Install MetaMask / Trust / OKX / Binance / Coinbase extension, scan QR with your phone wallet, or connect via WalletConnect.'}
                   </p>
                 </div>
@@ -678,14 +678,14 @@ export function ConnectWalletModal({
                         >
                           cloud.reown.com
                         </a>{' '}
-                        for live session pairing, or scan the QR below to open Tata Explorer directly inside your mobile wallet.
+                        for live session pairing, or scan the QR below to open HIMEX Explorer directly inside your mobile wallet.
                       </p>
                     </div>
 
                     <div className="flex flex-col sm:flex-row gap-3 items-center">
                       {dappQrUrl && (
                         <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0">
-                          <img src={dappQrUrl} alt="Open Tata Explorer on mobile wallet" className="w-28 h-28" />
+                          <img src={dappQrUrl} alt="Open HIMEX Explorer on mobile wallet" className="w-28 h-28" />
                         </div>
                       )}
                       <div className="flex-1 w-full space-y-2">

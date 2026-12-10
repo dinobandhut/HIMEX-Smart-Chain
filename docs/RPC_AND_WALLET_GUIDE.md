@@ -1,13 +1,15 @@
-# RPC API & MetaMask Wallet Guide — TataService Blockchain
+# RPC API & MetaMask Wallet Guide — HIMEX Smart Chain
 
 ## MetaMask Network Parameters
 | Field | Value |
 | :--- | :--- |
-| **Network Name** | `TataService Blockchain` |
-| **New RPC URL** | `https://rpc.yourdomain.com/rpc` *(or `http://YOUR_SERVER_IP/rpc` during local/IP testing)* |
+| **Network Name** | `HIMEX Smart Chain` |
+| **New RPC URL** | `https://rpchimex.duckdns.org/rpc` |
 | **Chain ID** | `810161` (`0xc5cb1`) |
-| **Currency Symbol** | `TATA` |
-| **Block Explorer URL** | `https://explorer.yourdomain.com` |
+| **Currency Symbol** | `HMX` |
+| **Block Explorer URL** | `https://exploretata.duckdns.org` |
+| **Info URL** | `https://himex.duckdns.org` |
+| **Logo (IPFS / Gateway)** | `https://gateway.pinata.cloud/ipfs/bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy` (`ipfs://bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy`) |
 
 ## Supported Public JSON-RPC Methods (`POST /rpc`)
 - `eth_chainId` → `"0xc5cb1"` (`810161`)

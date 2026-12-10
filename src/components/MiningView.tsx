@@ -177,7 +177,7 @@ export function MiningView({
   const statsRef = useRef<MiningPoolStats | null>(null);
   const startWorkersRef = useRef<((pool: MiningPoolStats) => void) | null>(null);
 
-  // Deploy & Fund form state (Bitcoin-style 10 Lakh TATA geometric halving preset)
+  // Deploy & Fund form state (Bitcoin-style 10 Lakh HMX geometric halving preset)
   const [deployReward, setDeployReward] = useState('50');
   const [deployHalving, setDeployHalving] = useState('10000');
   const [deployTargetTime, setDeployTargetTime] = useState('20');
@@ -215,7 +215,7 @@ export function MiningView({
     if (typeof window === 'undefined') return rpcUrl;
     const host = window.location.hostname.toLowerCase();
     if ((host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1') && rpcUrl.includes(host)) {
-      return 'https://rpctata.duckdns.org/rpc';
+      return TATA_CHAIN_CONFIG.rpcUrl;
     }
     return rpcUrl;
   })();
@@ -451,7 +451,7 @@ export function MiningView({
           const gasBal = await rpcProv.getBalance(gasWallet.address);
           if (gasBal < parseEther('0.0005')) {
             throw new Error(
-              `Auto-Miner Gas Key (${shortHash(gasWallet.address, 6, 4)}) needs at least 0.001 TATA for gas.`
+              `Auto-Miner Gas Key (${shortHash(gasWallet.address, 6, 4)}) needs at least 0.001 HMX for gas.`
             );
           }
 
@@ -482,14 +482,14 @@ export function MiningView({
           if (!isTataNetwork) {
             setMiningMessage({
               type: 'error',
-              text: 'Switch your wallet to TataService Blockchain (Chain 810161) first.',
+              text: 'Switch your wallet to HIMEX Smart Chain (Chain 810161) first.',
             });
             return false;
           }
 
           setMiningMessage({
             type: 'info',
-            text: `Block found (nonce ${nonceStr})! Confirm transaction in your wallet to claim TATA...`,
+            text: `Block found (nonce ${nonceStr})! Confirm transaction in your wallet to claim HMX...`,
           });
 
           const browserProv = new BrowserProvider(activeProvider);
@@ -504,7 +504,7 @@ export function MiningView({
           await tx.wait(1);
           setMiningMessage({
             type: 'success',
-            text: `Block mined successfully! TATA reward sent to your wallet.`,
+            text: `Block mined successfully! HMX reward sent to your wallet.`,
             txHash: tx.hash,
           });
         }
@@ -640,7 +640,7 @@ export function MiningView({
       return;
     }
     if (stats.poolBalanceWei === 0n || stats.currentRewardWei === 0n) {
-      setMiningMessage({ type: 'error', text: 'Mining pool balance is 0 TATA. Fund the pool to continue mining.' });
+      setMiningMessage({ type: 'error', text: 'Mining pool balance is 0 HMX. Fund the pool to continue mining.' });
       return;
     }
 
@@ -659,7 +659,7 @@ export function MiningView({
     setUseAutoGasKey(true);
     setMiningMessage({
       type: 'info',
-      text: `Created Auto-Miner Gas Key (${shortHash(randomWallet.address, 8, 6)}). Fund it with 0.05 TATA for automatic zero-popup mining.`,
+      text: `Created Auto-Miner Gas Key (${shortHash(randomWallet.address, 8, 6)}). Fund it with 0.05 HMX for automatic zero-popup mining.`,
     });
   };
 
@@ -682,13 +682,13 @@ export function MiningView({
       });
       setMiningMessage({
         type: 'info',
-        text: `Sending 0.05 TATA gas to Auto-Miner key (${shortHash(tx.hash)})...`,
+        text: `Sending 0.05 HMX gas to Auto-Miner key (${shortHash(tx.hash)})...`,
         txHash: tx.hash,
       });
       await tx.wait(1);
       setMiningMessage({
         type: 'success',
-        text: `Auto-Miner Gas Key funded with 0.05 TATA! Enable Auto-Miner and press Start Mining TATA.`,
+        text: `Auto-Miner Gas Key funded with 0.05 HMX! Enable Auto-Miner and press Start Mining HMX.`,
         txHash: tx.hash,
       });
       await Promise.all([refreshWorkerBalance(), onRefreshWallet()]);
@@ -714,7 +714,7 @@ export function MiningView({
     if (!isTataNetwork) {
       setDeployStatus({
         type: 'error',
-        text: 'Switch your wallet to TataService Blockchain (Chain 810161) before deploying.',
+        text: 'Switch your wallet to HIMEX Smart Chain (Chain 810161) before deploying.',
       });
       return;
     }
@@ -786,7 +786,7 @@ export function MiningView({
       const tx = await contract.fundPool({ value: parseEther(fundAmount.trim()) });
       setAdminActionMsg(`Funding tx submitted (${shortHash(tx.hash)}). Waiting...`);
       await tx.wait(1);
-      setAdminActionMsg(`Successfully funded pool with ${fundAmount} TATA!`);
+      setAdminActionMsg(`Successfully funded pool with ${fundAmount} HMX!`);
       await Promise.all([loadPoolStats(stats.address), onRefreshWallet()]);
     } catch (err) {
       setAdminActionMsg(err instanceof Error ? err.message : 'Funding failed');
@@ -828,7 +828,7 @@ export function MiningView({
       const signer = await browserProv.getSigner();
       const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
       const tx = await contract.updateCoinPriceUsd(nextUsd8);
-      setAdminActionMsg(`Updating TATA price to $${priceUsdInput} on-chain (${shortHash(tx.hash)})...`);
+      setAdminActionMsg(`Updating HMX price to $${priceUsdInput} on-chain (${shortHash(tx.hash)})...`);
       await tx.wait(1);
       setAdminActionMsg(`Coin price updated to $${priceUsdInput}! Block reward automatically adjusted.`);
       await loadPoolStats(stats.address);
@@ -856,7 +856,7 @@ export function MiningView({
       const tx = await contract.updateRewardSettings(rewardWei, halvingNum);
       setAdminActionMsg(`Saving reward & halving settings (${shortHash(tx.hash)})...`);
       await tx.wait(1);
-      setAdminActionMsg(`Updated block reward to ${editInitialReward} TATA and halving to ${editHalvingInterval} blocks!`);
+      setAdminActionMsg(`Updated block reward to ${editInitialReward} HMX and halving to ${editHalvingInterval} blocks!`);
       await loadPoolStats(stats.address);
     } catch (err) {
       setAdminActionMsg(err instanceof Error ? err.message : 'Failed to update reward settings');
@@ -954,9 +954,9 @@ export function MiningView({
       const signer = await browserProv.getSigner();
       const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
       const tx = await contract.withdrawExcessReserve(amountWei, recipient);
-      setAdminActionMsg(`Withdrawing ${withdrawAmount} TATA to ${shortHash(recipient)} (${shortHash(tx.hash)})...`);
+      setAdminActionMsg(`Withdrawing ${withdrawAmount} HMX to ${shortHash(recipient)} (${shortHash(tx.hash)})...`);
       await tx.wait(1);
-      setAdminActionMsg(`Withdrew ${withdrawAmount} TATA to ${shortHash(recipient)}!`);
+      setAdminActionMsg(`Withdrew ${withdrawAmount} HMX to ${shortHash(recipient)}!`);
       setWithdrawAmount('');
       await Promise.all([loadPoolStats(stats.address), onRefreshWallet()]);
     } catch (err) {
@@ -971,12 +971,12 @@ export function MiningView({
       ? `${window.location.origin}/?miner=${stats.address}`
       : '';
 
-  const cliScript = `// TataService Blockchain (Chain ID 810161) - 24/7 PoW CLI Miner
+  const cliScript = `// HIMEX Smart Chain (Chain ID 810161) - 24/7 PoW CLI Miner
 // Setup: npm install ethers
 import { Contract, JsonRpcProvider, Wallet, getBytes, keccak256 } from 'ethers';
 
-const RPC_URL = 'https://rpctata.duckdns.org/rpc';
-const MINER_CONTRACT = '${stats?.address || '0xYOUR_DEPLOYED_TATA_POW_MINER_ADDRESS'}';
+const RPC_URL = '${TATA_CHAIN_CONFIG.rpcUrl}';
+const MINER_CONTRACT = '${stats?.address || '0xYOUR_DEPLOYED_POW_MINER_ADDRESS'}';
 const PRIVATE_KEY = process.env.MINER_PRIVATE_KEY; // Gas worker private key
 const REWARD_TO = process.env.REWARD_ADDRESS || ''; // Optional cold wallet address
 
@@ -1045,7 +1045,7 @@ main().catch(console.error);`;
             <Pickaxe className="w-5 h-5 text-teal-700" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">TATA Proof-of-Work Mining</h1>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">HMX Proof-of-Work Mining</h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Multi-thread keccak256 Proof-of-Work mining with auto-difficulty, halving, and continuous auto-claim
             </p>
@@ -1063,7 +1063,7 @@ main().catch(console.error);`;
               <span className="font-mono">{shortHash(walletAccount, 6, 4)}</span>
               {balanceTata !== null && (
                 <span className="font-mono font-semibold text-teal-800 tabular-nums">
-                  · {Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                  · {Number(balanceTata).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                 </span>
               )}
             </button>
@@ -1131,7 +1131,7 @@ main().catch(console.error);`;
           }`}
         >
           <Pickaxe className="w-3.5 h-3.5" />
-          <span>Mine TATA</span>
+          <span>Mine HMX</span>
         </button>
         {canManagePool && (
           <button
@@ -1166,7 +1166,7 @@ main().catch(console.error);`;
               {canManagePool ? (
                 <>
                   <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                    Deploy the official TataPoWMiner contract with your 1,000,000 TATA reserve, or paste an existing pool address above.
+                    Deploy the official TataPoWMiner contract with your 1,000,000 HMX reserve, or paste an existing pool address above.
                   </p>
                   <button
                     type="button"
@@ -1180,7 +1180,7 @@ main().catch(console.error);`;
               ) : (
                 <>
                   <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                    Official Mining Pool deployment is restricted to the TataService Owner wallet (
+                    Official Mining Pool deployment is restricted to the HIMEX Smart Chain Owner wallet (
                     <span className="font-mono text-slate-700">{shortHash(TATA_CHAIN_CONFIG.ownerAddress, 6, 4)}</span>
                     ). Connect the owner wallet to deploy, or paste a deployed pool address above to start mining.
                   </p>
@@ -1204,13 +1204,13 @@ main().catch(console.error);`;
                 <div className="bg-white border border-slate-200 rounded-lg p-4">
                   <div className="text-xs text-slate-500">Mining Pool Reserve</div>
                   <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
-                    {Number(formatEther(stats.poolBalanceWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                    {Number(formatEther(stats.poolBalanceWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                   </div>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-lg p-4">
                   <div className="text-xs text-slate-500">Reward per Mined Block</div>
                   <div className="mt-1 text-lg font-bold font-mono tabular-nums text-teal-700">
-                    {Number(formatEther(stats.currentRewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                    {Number(formatEther(stats.currentRewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-500 font-mono">
                     Price {formatUsd8(stats.currentPriceUsd8)} · Era #{stats.halvingEra.toString()}
@@ -1225,7 +1225,7 @@ main().catch(console.error);`;
                     </span>
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-500 font-mono">
-                    Paid: {Number(formatEther(stats.totalMinedWei)).toLocaleString(undefined, { maximumFractionDigits: 2 })} TATA
+                    Paid: {Number(formatEther(stats.totalMinedWei)).toLocaleString(undefined, { maximumFractionDigits: 2 })} HMX
                   </div>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-lg p-4">
@@ -1248,11 +1248,11 @@ main().catch(console.error);`;
                   <div className="text-slate-500">
                     Base Price {formatUsd8(stats.referencePriceUsd8)} → Era Reward{' '}
                     <span className="font-mono font-medium text-slate-800">
-                      {Number(formatEther(stats.eraRewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                      {Number(formatEther(stats.eraRewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                     </span>{' '}
                     · At Current Price {formatUsd8(stats.currentPriceUsd8)} → Live Reward{' '}
                     <span className="font-mono font-semibold text-teal-700">
-                      {Number(formatEther(stats.currentRewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                      {Number(formatEther(stats.currentRewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                     </span>{' '}
                     (halves every {stats.halvingInterval.toString()} blocks)
                   </div>
@@ -1263,7 +1263,7 @@ main().catch(console.error);`;
                     const simReward = stats.eraRewardWei / mult;
                     return (
                       <span key={mult.toString()} className="px-2 py-1 rounded bg-slate-50 border border-slate-200">
-                        {formatUsd8(simPrice)} → {Number(formatEther(simReward)).toLocaleString(undefined, { maximumFractionDigits: 2 })} TATA
+                        {formatUsd8(simPrice)} → {Number(formatEther(simReward)).toLocaleString(undefined, { maximumFractionDigits: 2 })} HMX
                       </span>
                     );
                   })}
@@ -1327,7 +1327,7 @@ main().catch(console.error);`;
                       <div className="p-3 rounded-md bg-slate-50 border border-slate-200">
                         <div className="text-[11px] text-slate-500">Your Mined Earnings</div>
                         <div className="mt-0.5 text-base font-mono font-bold tabular-nums text-teal-700">
-                          {Number(formatEther(stats.userMinedWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                          {Number(formatEther(stats.userMinedWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                         </div>
                       </div>
                     </div>
@@ -1362,7 +1362,7 @@ main().catch(console.error);`;
                               onChange={(e) => setUseAutoGasKey(e.target.checked)}
                               className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
                             />
-                            <span>Use Gas Key ({workerBalanceTata ? `${Number(workerBalanceTata).toFixed(4)} TATA` : '...'})</span>
+                            <span>Use Gas Key ({workerBalanceTata ? `${Number(workerBalanceTata).toFixed(4)} HMX` : '...'})</span>
                           </label>
                         ) : (
                           <button
@@ -1387,7 +1387,7 @@ main().catch(console.error);`;
                             onClick={() => void handleTopUpWorkerGas()}
                             className="px-2.5 py-1 font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded"
                           >
-                            {toppingUpGas ? 'Sending...' : '+ Top Up 0.05 TATA Gas'}
+                            {toppingUpGas ? 'Sending...' : '+ Top Up 0.05 HMX Gas'}
                           </button>
                         </div>
                       )}
@@ -1430,7 +1430,7 @@ main().catch(console.error);`;
                           className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-md"
                         >
                           <Play className="w-4 h-4" />
-                          <span>{claiming ? 'Claiming Block...' : 'Start Mining TATA'}</span>
+                          <span>{claiming ? 'Claiming Block...' : 'Start Mining HMX'}</span>
                         </button>
                       )}
 
@@ -1493,7 +1493,7 @@ main().catch(console.error);`;
 
                     {recentMined.length === 0 ? (
                       <div className="p-6 text-center text-xs text-slate-500">
-                        No PoW blocks mined on this pool yet. Click Start Mining TATA to mine Epoch #1!
+                        No PoW blocks mined on this pool yet. Click Start Mining HMX to mine Epoch #1!
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-100 max-h-[260px] overflow-y-auto">
@@ -1523,7 +1523,7 @@ main().catch(console.error);`;
                               </div>
                             </div>
                             <div className="text-right font-mono font-semibold text-emerald-700 shrink-0 tabular-nums">
-                              +{Number(formatEther(m.rewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                              +{Number(formatEther(m.rewardWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                             </div>
                           </div>
                         ))}
@@ -1553,7 +1553,7 @@ main().catch(console.error);`;
                             <div className="text-right font-mono shrink-0 tabular-nums">
                               <span className="text-slate-600 mr-2">{row.blocks} blk</span>
                               <span className="font-semibold text-slate-900">
-                                {Number(formatEther(row.totalWei)).toLocaleString(undefined, { maximumFractionDigits: 2 })} TATA
+                                {Number(formatEther(row.totalWei)).toLocaleString(undefined, { maximumFractionDigits: 2 })} HMX
                               </span>
                             </div>
                           </div>
@@ -1585,7 +1585,7 @@ main().catch(console.error);`;
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Initial Block Reward (TATA)
+                  Initial Block Reward (HMX)
                 </label>
                 <input
                   type="number"
@@ -1599,7 +1599,7 @@ main().catch(console.error);`;
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Mining Reserve Deducted from Wallet (TATA)
+                  Mining Reserve Deducted from Wallet (HMX)
                 </label>
                 <input
                   type="number"
@@ -1672,21 +1672,21 @@ main().catch(console.error);`;
               <div className="text-slate-600 leading-relaxed">
                 Pool Reserve:{' '}
                 <span className="font-mono font-semibold text-slate-900">
-                  {Number(deployInitialFund || 0).toLocaleString()} TATA
+                  {Number(deployInitialFund || 0).toLocaleString()} HMX
                 </span>{' '}
-                (10 Lakh TATA preset) · Halving:{' '}
+                (10 Lakh HMX preset) · Halving:{' '}
                 <span className="font-mono text-slate-800">
                   {Number(deployReward || 0)} → {Number(deployReward || 0) / 2} → {Number(deployReward || 0) / 4} →{' '}
-                  {Number(deployReward || 0) / 8} TATA
+                  {Number(deployReward || 0) / 8} HMX
                 </span>{' '}
                 every <span className="font-mono">{Number(deployHalving || 0).toLocaleString()}</span> blocks.
               </div>
               <div className="text-slate-600">
                 If coin price rises above{' '}
                 <span className="font-mono font-semibold text-slate-900">${deployBasePriceUsd || '0.01'}</span>: 2× price →{' '}
-                <span className="font-mono">{Number(deployReward || 0) / 2} TATA</span> · 5× price →{' '}
-                <span className="font-mono">{Number(deployReward || 0) / 5} TATA</span> · 10× price →{' '}
-                <span className="font-mono">{Number(deployReward || 0) / 10} TATA</span>.
+                <span className="font-mono">{Number(deployReward || 0) / 2} HMX</span> · 5× price →{' '}
+                <span className="font-mono">{Number(deployReward || 0) / 5} HMX</span> · 10× price →{' '}
+                <span className="font-mono">{Number(deployReward || 0) / 10} HMX</span>.
               </div>
             </div>
 
@@ -1747,7 +1747,7 @@ main().catch(console.error);`;
               <>
                 <form onSubmit={handleFundPool} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Add Reward Reserve (TATA)</label>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Add Reward Reserve (HMX)</label>
                     <input
                       type="number"
                       step="any"
@@ -1764,7 +1764,7 @@ main().catch(console.error);`;
                     className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
                   >
                     <PlusCircle className="w-3.5 h-3.5" />
-                    <span>{funding ? 'Sending TATA...' : 'Fund Mining Pool'}</span>
+                    <span>{funding ? 'Sending HMX...' : 'Fund Mining Pool'}</span>
                   </button>
                 </form>
 
@@ -1839,7 +1839,7 @@ main().catch(console.error);`;
                           <div className="grid grid-cols-2 gap-2">
                             <div>
                               <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                                Edit Block Reward (TATA)
+                                Edit Block Reward (HMX)
                               </label>
                               <input
                                 type="number"
@@ -1966,11 +1966,11 @@ main().catch(console.error);`;
                           </div>
                         </div>
 
-                        {/* 5. Withdraw Reserve (TATA) */}
+                        {/* 5. Withdraw Reserve (HMX) */}
                         <form onSubmit={handleWithdrawReserve} className="space-y-2 pt-2 border-t border-slate-100">
                           <div className="flex items-center justify-between">
                             <label className="block text-[11px] font-medium text-slate-700">
-                              Withdraw Pool Reserve (TATA)
+                              Withdraw Pool Reserve (HMX)
                             </label>
                             <button
                               type="button"
@@ -1986,7 +1986,7 @@ main().catch(console.error);`;
                               step="any"
                               min="0.0001"
                               required
-                              placeholder="Amount TATA"
+                              placeholder="Amount HMX"
                               value={withdrawAmount}
                               onChange={(e) => setWithdrawAmount(e.target.value)}
                               className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
@@ -2005,7 +2005,7 @@ main().catch(console.error);`;
                             className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 disabled:opacity-50 border border-red-200 rounded-md"
                           >
                             <ArrowDownToLine className="w-3.5 h-3.5" />
-                            <span>{withdrawing ? 'Withdrawing TATA...' : 'Withdraw Reserve to Wallet'}</span>
+                            <span>{withdrawing ? 'Withdrawing HMX...' : 'Withdraw Reserve to Wallet'}</span>
                           </button>
                         </form>
 
@@ -2036,7 +2036,7 @@ main().catch(console.error);`;
               </>
             ) : (
               <div className="text-xs text-slate-500">
-                Once your TataPoWMiner contract is deployed, you can top up its TATA reward reserve or pause/resume mining here.
+                Once your TataPoWMiner contract is deployed, you can top up its HMX reward reserve or pause/resume mining here.
               </div>
             )}
           </div>
@@ -2050,7 +2050,7 @@ main().catch(console.error);`;
             <div>
               <h2 className="text-base font-semibold text-slate-900">24/7 Node.js / Termux CLI Miner</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Run this script on any PC, Linux VPS, or Android Termux to mine TATA continuously and send rewards directly to your main wallet.
+                Run this script on any PC, Linux VPS, or Android Termux to mine HMX continuously and send rewards directly to your main wallet.
               </p>
             </div>
             <button

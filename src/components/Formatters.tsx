@@ -6,11 +6,11 @@ export function formatTata(wei: string | bigint | number, decimals = 4): string 
     const full = formatEther(raw);
     const [whole, frac = ''] = full.split('.');
     const formattedWhole = Number(whole).toLocaleString('en-US');
-    if (!frac || decimals === 0) return `${formattedWhole} TATA`;
+    if (!frac || decimals === 0) return `${formattedWhole} HMX`;
     const trimmed = frac.slice(0, decimals).replace(/0+$/, '');
-    return trimmed ? `${formattedWhole}.${trimmed} TATA` : `${formattedWhole} TATA`;
+    return trimmed ? `${formattedWhole}.${trimmed} HMX` : `${formattedWhole} HMX`;
   } catch {
-    return '0 TATA';
+    return '0 HMX';
   }
 }
 
@@ -30,9 +30,9 @@ export function formatGweiBalanceAsTata(gwei: string | number): string {
     const whole = val / 1_000_000_000n;
     const rem = val % 1_000_000_000n;
     const frac = rem.toString().padStart(9, '0').slice(0, 2);
-    return `${whole.toLocaleString('en-US')}.${frac} TATA`;
+    return `${whole.toLocaleString('en-US')}.${frac} HMX`;
   } catch {
-    return '0 TATA';
+    return '0 HMX';
   }
 }
 

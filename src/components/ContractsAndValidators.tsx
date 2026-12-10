@@ -214,7 +214,7 @@ export function ContractsView({
         <div className="bg-white border border-slate-200 rounded-lg p-6">
           <h2 className="text-base font-semibold text-slate-900 mb-1">Verify Solidity Contract</h2>
           <p className="text-xs text-slate-500 mb-4">
-            Compiles Solidity 0.8.24 source against deployed bytecode on TataService Blockchain.
+            Compiles Solidity 0.8.24 source against deployed bytecode on HIMEX Smart Chain.
           </p>
           <form onSubmit={handleVerify} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -237,7 +237,7 @@ export function ContractsView({
                   value={contractName}
                   onChange={(e) => setContractName(e.target.value)}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
-                  placeholder="WTATA"
+                  placeholder="WHMX"
                 />
               </div>
             </div>
@@ -350,7 +350,7 @@ export function ContractsView({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Value (TATA)</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Value (HMX)</label>
               <input
                 type="text"
                 value={txValueTata}
@@ -425,7 +425,7 @@ export function ValidatorsView({
     const isPreviewHost = host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1';
     return {
       effectiveApiUrl: isPreviewHost && apiUrl.includes(host) ? 'https://exploretata.duckdns.org/api/v1' : apiUrl,
-      effectiveRpcUrl: isPreviewHost && rpcUrl.includes(host) ? 'https://rpctata.duckdns.org/rpc' : rpcUrl,
+      effectiveRpcUrl: isPreviewHost && rpcUrl.includes(host) ? TATA_CHAIN_CONFIG.rpcUrl : rpcUrl,
     };
   })();
 
@@ -563,7 +563,7 @@ export function ValidatorsView({
     }
     if (!isTataNetwork) {
       await onSwitchToTataChain();
-      throw new Error('Switch your wallet to TataService Blockchain (Chain 810161) and try again.');
+      throw new Error('Switch your wallet to HIMEX Smart Chain (Chain 810161) and try again.');
     }
     const browserProv = new BrowserProvider(activeProvider);
     return browserProv.getSigner();
@@ -661,7 +661,7 @@ export function ValidatorsView({
         const stakeTx = await contract.addValidatorStake(BigInt(editingId), {
           value: parseEther(editAddStakeTata.trim()),
         });
-        setManagerMsg({ type: 'info', text: `Adding ${editAddStakeTata} TATA stake (${shortHash(stakeTx.hash)})...` });
+        setManagerMsg({ type: 'info', text: `Adding ${editAddStakeTata} HMX stake (${shortHash(stakeTx.hash)})...` });
         await stakeTx.wait(1);
       }
 
@@ -692,12 +692,12 @@ export function ValidatorsView({
       const tx = await contract.withdrawValidator(BigInt(withdrawingId), amountWei, recipient);
       setManagerMsg({
         type: 'info',
-        text: `Withdrawing ${withdrawAmountTata} TATA from validator #${withdrawingId} (${shortHash(tx.hash)})...`,
+        text: `Withdrawing ${withdrawAmountTata} HMX from validator #${withdrawingId} (${shortHash(tx.hash)})...`,
       });
       await tx.wait(1);
       setManagerMsg({
         type: 'success',
-        text: `Withdrew ${withdrawAmountTata} TATA from validator #${withdrawingId} to ${shortHash(recipient)}!`,
+        text: `Withdrew ${withdrawAmountTata} HMX from validator #${withdrawingId} to ${shortHash(recipient)}!`,
       });
       setWithdrawingId(null);
       setWithdrawAmountTata('');
@@ -728,7 +728,7 @@ export function ValidatorsView({
       await tx.wait(1);
       setManagerMsg({
         type: 'success',
-        text: `Validator #${id} deleted and remaining TATA stake refunded to ${shortHash(recipient)}!`,
+        text: `Validator #${id} deleted and remaining HMX stake refunded to ${shortHash(recipient)}!`,
       });
       setConfirmDeleteId(null);
       await Promise.all([loadValidatorManager(managerAddr), onRefreshWallet()]);
@@ -860,7 +860,7 @@ export function ValidatorsView({
       const tx = await vault.fundRewardReserve({ value: parseEther(vaultFundReserve.trim() || '0') });
       setVaultMsg({ type: 'info', text: `Funding reward reserve (${shortHash(tx.hash)})...` });
       await tx.wait(1);
-      setVaultMsg({ type: 'success', text: `Added ${vaultFundReserve} TATA to reward reserve!` });
+      setVaultMsg({ type: 'success', text: `Added ${vaultFundReserve} HMX to reward reserve!` });
       await Promise.all([loadDelegationVaultOverview(delegationAddr), onRefreshWallet()]);
     } catch (err) {
       setVaultMsg({
@@ -1062,7 +1062,7 @@ export function ValidatorsView({
                     type="text"
                     required
                     maxLength={64}
-                    placeholder="e.g. Tata Validator #5"
+                    placeholder="e.g. HIMEX Validator #5"
                     value={createName}
                     onChange={(e) => setCreateName(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
@@ -1080,7 +1080,7 @@ export function ValidatorsView({
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Stake Amount (TATA)
+                    Stake Amount (HMX)
                   </label>
                   <input
                     type="number"
@@ -1163,7 +1163,7 @@ export function ValidatorsView({
                         <div className="text-xs font-mono text-slate-500">
                           Op: {shortHash(v.operator, 6, 4)} · Stake:{' '}
                           <span className="font-semibold text-slate-800">
-                            {Number(formatEther(v.stakedWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                            {Number(formatEther(v.stakedWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                           </span>{' '}
                           · Fee: {(v.commissionBps / 100).toFixed(1)}%
                         </div>
@@ -1257,7 +1257,7 @@ export function ValidatorsView({
                           </div>
                           <div>
                             <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                              Add Extra Stake (TATA, optional)
+                              Add Extra Stake (HMX, optional)
                             </label>
                             <input
                               type="number"
@@ -1306,7 +1306,7 @@ export function ValidatorsView({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div>
                             <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                              Withdraw Amount (TATA)
+                              Withdraw Amount (HMX)
                             </label>
                             <input
                               type="number"
@@ -1356,7 +1356,7 @@ export function ValidatorsView({
                         <span className="text-red-800">
                           Delete validator #{v.id} and refund{' '}
                           <span className="font-mono font-semibold">
-                            {Number(formatEther(v.stakedWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} TATA
+                            {Number(formatEther(v.stakedWei)).toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX
                           </span>{' '}
                           to your owner wallet?
                         </span>
@@ -1409,14 +1409,14 @@ export function ValidatorsView({
         <div className="flex items-center gap-2.5">
           <img
             src={TATA_CHAIN_CONFIG.logoUrl}
-            alt="TATA"
+            alt="HMX"
             className="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0"
           />
           <div>
             <h2 className="text-base font-semibold text-slate-900">Validator Delegation Vault</h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Click <span className="font-semibold text-slate-700">Delegate</span> next to any validator above to
-              Stake, Add Coins, Renew, Unstake, or Claim TATA.
+              Stake, Add Coins, Renew, Unstake, or Claim HMX.
             </p>
           </div>
         </div>
@@ -1507,7 +1507,7 @@ export function ValidatorsView({
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-end gap-3">
             <div className="w-48">
               <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                Initial Reward Reserve (TATA)
+                Initial Reward Reserve (HMX)
               </label>
               <input
                 type="number"
@@ -1535,25 +1535,25 @@ export function ValidatorsView({
             <div>
               <div className="text-slate-500">Total Delegated Stake</div>
               <div className="mt-1 font-mono font-semibold text-sm tabular-nums">
-                {vaultOverview.totalStakedTata} TATA
+                {vaultOverview.totalStakedTata} HMX
               </div>
             </div>
             <div>
               <div className="text-slate-500">Reward Reserve</div>
               <div className="mt-1 font-mono font-semibold text-sm text-emerald-700 tabular-nums">
-                {vaultOverview.rewardReserveTata} TATA
+                {vaultOverview.rewardReserveTata} HMX
               </div>
             </div>
             <div>
               <div className="text-slate-500">Pending Unstakes</div>
               <div className="mt-1 font-mono font-semibold text-sm tabular-nums">
-                {vaultOverview.pendingUnstakeTata} TATA
+                {vaultOverview.pendingUnstakeTata} HMX
               </div>
             </div>
             <div>
               <div className="text-slate-500">Reward Rate / Min</div>
               <div className="mt-1 font-mono font-semibold text-sm tabular-nums">
-                {vaultOverview.aprPct}% · {vaultOverview.minStakeTata} TATA
+                {vaultOverview.aprPct}% · {vaultOverview.minStakeTata} HMX
               </div>
             </div>
           </div>
@@ -1563,7 +1563,7 @@ export function ValidatorsView({
           <form onSubmit={handleFundDelegationReserve} className="pt-3 border-t border-slate-100 flex flex-wrap gap-3 items-end">
             <div className="w-48">
               <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                Fund Reward Reserve (TATA)
+                Fund Reward Reserve (HMX)
               </label>
               <input
                 type="number"

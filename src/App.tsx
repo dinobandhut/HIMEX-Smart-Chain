@@ -180,10 +180,10 @@ export default function App() {
             >
               <img
                 src={TATA_CHAIN_CONFIG.logoUrl}
-                alt="TataService Blockchain"
+                alt={TATA_CHAIN_CONFIG.chainName}
                 className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
               />
-              <span>Tata Explorer</span>
+              <span>{TATA_CHAIN_CONFIG.explorerName}</span>
             </button>
           </div>
 
@@ -240,10 +240,10 @@ export default function App() {
               <div className="inline-flex items-center gap-2.5 font-display text-base font-bold text-slate-900">
                 <img
                   src={TATA_CHAIN_CONFIG.logoUrl}
-                  alt="TATA"
+                  alt={TATA_CHAIN_CONFIG.nativeCurrency.symbol}
                   className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
                 />
-                <span>Tata Explorer</span>
+                <span>{TATA_CHAIN_CONFIG.explorerName}</span>
               </div>
               <button
                 type="button"
@@ -264,7 +264,7 @@ export default function App() {
                 {(
                   [
                     ['overview', 'Overview', LayoutDashboard],
-                    ['mining', 'Mine TATA', Pickaxe],
+                    ['mining', 'Mine HMX', Pickaxe],
                     ['transfer', 'Send / Receive', ArrowLeftRight],
                     ['tokens', 'Tokens / Coins', Coins],
                     ['blocks', 'Blocks', Boxes],
@@ -308,11 +308,11 @@ export default function App() {
                 >
                   <img
                     src={TATA_CHAIN_CONFIG.logoUrl}
-                    alt="TATA"
+                    alt={TATA_CHAIN_CONFIG.nativeCurrency.symbol}
                     className="w-4 h-4 rounded-full object-cover shrink-0"
                   />
                   <span>
-                    {wallet.isTataNetwork && !wallet.isReadOnly ? 'Wallet: Chain 810161 Active' : 'Add TATA to Wallet'}
+                    {wallet.isTataNetwork && !wallet.isReadOnly ? 'Wallet: Chain 810161 Active' : 'Add HMX to Wallet'}
                   </span>
                 </button>
 
@@ -567,18 +567,31 @@ export default function App() {
 
       {/* Clean Minimal Footer */}
       <footer className="bg-white border-t border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col md:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <div className="inline-flex items-center gap-2">
             <img
               src={TATA_CHAIN_CONFIG.logoUrl}
-              alt="TataService Blockchain"
+              alt={TATA_CHAIN_CONFIG.chainName}
               className="w-5 h-5 rounded-full object-cover border border-slate-200 shrink-0"
             />
             <span>
               {TATA_CHAIN_CONFIG.chainName} · Chain ID {TATA_CHAIN_CONFIG.chainIdDecimal} · Symbol {TATA_CHAIN_CONFIG.nativeCurrency.symbol}
             </span>
           </div>
-          <div className="font-mono">Total Genesis Supply: {TATA_CHAIN_CONFIG.totalSupplyTata} TATA</div>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-mono">
+            <a
+              href={TATA_CHAIN_CONFIG.infoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-teal-700 hover:underline"
+            >
+              Info: himex.duckdns.org
+            </a>
+            <span aria-hidden="true">·</span>
+            <span>RPC: rpchimex.duckdns.org</span>
+            <span aria-hidden="true">·</span>
+            <span>Supply: {TATA_CHAIN_CONFIG.totalSupply} HMX</span>
+          </div>
         </div>
       </footer>
       <ConnectWalletModal

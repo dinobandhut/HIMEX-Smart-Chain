@@ -287,7 +287,7 @@ export function useMetaMask(rpcUrl: string) {
     if (typeof window === 'undefined') return rpcUrl;
     const host = window.location.hostname.toLowerCase();
     if ((host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1') && rpcUrl.includes(host)) {
-      return 'https://exploretata.duckdns.org/rpc';
+      return TATA_CHAIN_CONFIG.rpcUrl;
     }
     return rpcUrl;
   })();
@@ -312,8 +312,8 @@ export function useMetaMask(rpcUrl: string) {
       const explorerUrl =
         typeof window !== 'undefined' && !window.location.hostname.endsWith('.run.app')
           ? window.location.origin
-          : 'https://exploretata.duckdns.org';
-      const iconUrl = `${explorerUrl}${TATA_CHAIN_CONFIG.logoUrl}`;
+          : TATA_CHAIN_CONFIG.explorerUrl;
+      const iconUrls = [TATA_CHAIN_CONFIG.logoUrl, TATA_CHAIN_CONFIG.logoIpfsUri];
 
       const addChainParams = [
         {
@@ -322,7 +322,7 @@ export function useMetaMask(rpcUrl: string) {
           nativeCurrency: TATA_CHAIN_CONFIG.nativeCurrency,
           rpcUrls: [walletPublicRpcUrl],
           blockExplorerUrls: [explorerUrl],
-          iconUrls: [iconUrl],
+          iconUrls,
         },
       ];
 
@@ -366,7 +366,7 @@ export function useMetaMask(rpcUrl: string) {
             if (!silentOnReject) {
               setState((prev) => ({
                 ...prev,
-                error: addErr instanceof Error ? addErr.message : 'Failed to add TataService network',
+                error: addErr instanceof Error ? addErr.message : 'Failed to add HIMEX Smart Chain network',
               }));
             }
             return false;
@@ -603,7 +603,7 @@ export function useMetaMask(rpcUrl: string) {
         const explorerOrigin =
           typeof window !== 'undefined' && !window.location.hostname.endsWith('.run.app')
             ? window.location.origin
-            : 'https://exploretata.duckdns.org';
+            : TATA_CHAIN_CONFIG.explorerUrl;
 
         const wcProvider = await WcEthereumProvider.init({
           projectId: effectiveProjectId,
@@ -620,10 +620,10 @@ export function useMetaMask(rpcUrl: string) {
             'wallet_addEthereumChain',
           ],
           metadata: {
-            name: 'Tata Explorer',
-            description: 'TataService Blockchain Explorer & Wallet Portal (Chain ID 810161)',
+            name: TATA_CHAIN_CONFIG.explorerName,
+            description: `${TATA_CHAIN_CONFIG.chainName} Explorer & Wallet Portal (${TATA_CHAIN_CONFIG.nativeCurrency.symbol} · Chain ID 810161)`,
             url: explorerOrigin,
-            icons: [`${explorerOrigin}${TATA_CHAIN_CONFIG.logoUrl}`],
+            icons: [TATA_CHAIN_CONFIG.logoUrl],
           },
         });
 

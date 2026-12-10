@@ -1,18 +1,26 @@
 export const TATA_CHAIN_CONFIG = {
   chainIdDecimal: 810161,
   chainIdHex: '0xc5cb1',
-  chainName: 'TataService Blockchain',
-  logoUrl: '/assets/aistudio/file_00000000b0d48211bd321918d4c74cac_577a30c0.png',
+  chainName: 'HIMEX Smart Chain',
+  explorerName: 'HIMEX Explorer',
+  rpcUrl: 'https://rpchimex.duckdns.org/rpc',
+  explorerUrl: 'https://exploretata.duckdns.org',
+  infoUrl: 'https://himex.duckdns.org',
+  logoUrl: 'https://gateway.pinata.cloud/ipfs/bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy',
+  logoIpfsUri: 'ipfs://bafkreibo2rh25mov53dumr4ddpwdseal3sov3gq7f6t7zdojmxv266nhgy',
   nativeCurrency: {
-    name: 'TATA',
-    symbol: 'TATA',
+    name: 'HIMEX',
+    symbol: 'HMX',
     decimals: 18,
   },
   totalSupplyTata: '1,000,000,000',
+  totalSupply: '1,000,000,000',
   ownerAddress: (import.meta.env.VITE_TATA_OWNER_ADDRESS as string | undefined)?.trim() || '0x3f48248ffe235a5205d1d781fb6c852c71fc1556',
   defaultRpcPath: '/rpc',
   defaultApiPath: '/api/v1',
 };
+
+export const HIMEX_CHAIN_CONFIG = TATA_CHAIN_CONFIG;
 
 const STORAGE_RPC_KEY = 'tataservice_rpc_url';
 const STORAGE_API_KEY = 'tataservice_api_url';
@@ -26,17 +34,24 @@ export function getSavedEndpoints(): { rpcUrl: string; apiUrl: string } {
 
   if (typeof window === 'undefined') {
     return {
-      rpcUrl: envRpc || 'http://127.0.0.1:4000/rpc',
-      apiUrl: envApi || 'http://127.0.0.1:4000/api/v1',
+      rpcUrl: envRpc || TATA_CHAIN_CONFIG.rpcUrl,
+      apiUrl: envApi || `${TATA_CHAIN_CONFIG.explorerUrl}/api/v1`,
     };
   }
 
-  const savedRpc = window.localStorage.getItem(STORAGE_RPC_KEY)?.trim();
+  let savedRpc = window.localStorage.getItem(STORAGE_RPC_KEY)?.trim();
+  if (savedRpc && savedRpc.includes('rpctata.duckdns.org')) {
+    savedRpc = savedRpc.replace(/rpctata\.duckdns\.org/gi, 'rpchimex.duckdns.org');
+    window.localStorage.setItem(STORAGE_RPC_KEY, savedRpc);
+  }
   const savedApi = window.localStorage.getItem(STORAGE_API_KEY)?.trim();
 
+  const host = window.location.hostname.toLowerCase();
+  const isPreviewHost = host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1';
+
   return {
-    rpcUrl: savedRpc || envRpc || `${defaultOrigin}${TATA_CHAIN_CONFIG.defaultRpcPath}`,
-    apiUrl: savedApi || envApi || `${defaultOrigin}${TATA_CHAIN_CONFIG.defaultApiPath}`,
+    rpcUrl: savedRpc || envRpc || (isPreviewHost ? TATA_CHAIN_CONFIG.rpcUrl : `${defaultOrigin}${TATA_CHAIN_CONFIG.defaultRpcPath}`),
+    apiUrl: savedApi || envApi || (isPreviewHost ? `${TATA_CHAIN_CONFIG.explorerUrl}/api/v1` : `${defaultOrigin}${TATA_CHAIN_CONFIG.defaultApiPath}`),
   };
 }
 

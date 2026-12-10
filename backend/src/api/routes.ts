@@ -195,8 +195,8 @@ export function createExplorerRouter(): Router {
     }
 
     res.json({
-      chainName: 'TataService Blockchain',
-      symbol: 'TATA',
+      chainName: 'HIMEX Smart Chain',
+      symbol: 'HMX',
       chainId: env.CHAIN_ID,
       totalSupplyTata: env.TOTAL_SUPPLY_TATA,
       latestBlock: Number(cp?.latest_indexed_block ?? -1),
@@ -379,7 +379,7 @@ export function createExplorerRouter(): Router {
     }
   });
 
-  // Owner-restricted full registry of ERC-20 tokens created on TataService Blockchain
+  // Owner-restricted full registry of ERC-20 tokens created on HIMEX Smart Chain
   router.get('/tokens', async (req: Request, res: Response) => {
     const requester = String(req.header('x-wallet-address') ?? req.query.owner ?? '').trim().toLowerCase();
     if (!requester || requester !== env.OWNER_ADDRESS.toLowerCase()) {

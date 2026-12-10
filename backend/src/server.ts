@@ -36,7 +36,7 @@ async function bootstrap(): Promise<void> {
   const indexer = new ChainIndexer();
 
   app.get('/healthz', (_req, res) => {
-    res.json({ status: 'ok', chain: 'TataService Blockchain', chainId: env.CHAIN_ID });
+    res.json({ status: 'ok', chain: 'HIMEX Smart Chain', chainId: env.CHAIN_ID });
   });
 
   app.get('/metrics', async (_req, res) => {
@@ -54,7 +54,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const server = app.listen(env.PORT, '0.0.0.0', () => {
-    console.log(`[server] TataService Explorer & RPC Gateway listening on port ${env.PORT} (Chain ID ${env.CHAIN_ID})`);
+    console.log(`[server] HIMEX Explorer & RPC Gateway listening on port ${env.PORT} (Chain ID ${env.CHAIN_ID})`);
   });
 
   await indexer.start();

@@ -33,11 +33,11 @@ export function AddressQrCard({ address, isContract = false }: AddressQrCardProp
     try {
       const wei = parseEther(trimmed);
       if (wei <= 0n) {
-        return { payload: baseUri, amountError: 'Enter an amount greater than 0 TATA.' };
+        return { payload: baseUri, amountError: 'Enter an amount greater than 0 HMX.' };
       }
       return { payload: `${baseUri}?value=${wei.toString()}`, amountError: null };
     } catch {
-      return { payload: baseUri, amountError: 'Invalid TATA amount format.' };
+      return { payload: baseUri, amountError: 'Invalid HMX amount format.' };
     }
   }, [address, amountInput, mode]);
 
@@ -85,8 +85,8 @@ export function AddressQrCard({ address, isContract = false }: AddressQrCardProp
   const handleShare = async () => {
     const shareText =
       mode === 'eip681' && amountInput.trim() && !amountError
-        ? `Send ${amountInput.trim()} TATA on ${TATA_CHAIN_CONFIG.chainName} (Chain ID ${TATA_CHAIN_CONFIG.chainIdDecimal}) to ${address}`
-        : `My ${TATA_CHAIN_CONFIG.chainName} (TATA) wallet address: ${address}`;
+        ? `Send ${amountInput.trim()} HMX on ${TATA_CHAIN_CONFIG.chainName} (Chain ID ${TATA_CHAIN_CONFIG.chainIdDecimal}) to ${address}`
+        : `My ${TATA_CHAIN_CONFIG.chainName} (HMX) wallet address: ${address}`;
     const shareUrl = typeof window !== 'undefined' ? window.location.href : undefined;
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -116,7 +116,7 @@ export function AddressQrCard({ address, isContract = false }: AddressQrCardProp
     }
   };
 
-  const downloadFilename = `tata-${isContract ? 'contract' : 'wallet'}-${address.slice(2, 8).toLowerCase()}.png`;
+  const downloadFilename = `hmx-${isContract ? 'contract' : 'wallet'}-${address.slice(2, 8).toLowerCase()}.png`;
 
   return (
     <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-col gap-3">
@@ -124,7 +124,7 @@ export function AddressQrCard({ address, isContract = false }: AddressQrCardProp
         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
           <img
             src={TATA_CHAIN_CONFIG.logoUrl}
-            alt="TATA"
+            alt="HMX"
             className="w-4 h-4 rounded-full object-cover shrink-0"
           />
           <QrCode className="w-4 h-4 text-teal-700" />
@@ -164,7 +164,7 @@ export function AddressQrCard({ address, isContract = false }: AddressQrCardProp
       {mode === 'eip681' && (
         <div>
           <label className="block text-[11px] font-medium text-slate-600 mb-1">
-            Request Amount (TATA, optional)
+            Request Amount (HMX, optional)
           </label>
           <input
             type="number"

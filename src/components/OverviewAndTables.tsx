@@ -92,17 +92,26 @@ export function OverviewSection({
         <div className="flex items-center gap-3.5">
           <img
             src={TATA_CHAIN_CONFIG.logoUrl}
-            alt="TATA Token Logo"
+            alt="HMX Token Logo"
             className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
           />
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">TataService Blockchain Explorer</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">HIMEX Smart Chain Explorer</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span>Chain ID 810161</span>
               <span aria-hidden="true">·</span>
-              <span>Native Coin TATA</span>
+              <span>Native Coin HMX</span>
               <span aria-hidden="true">·</span>
-              <span>Fixed Cap 1,000,000,000 TATA</span>
+              <span>Fixed Cap 1,000,000,000 HMX</span>
+              <span aria-hidden="true">·</span>
+              <a
+                href={TATA_CHAIN_CONFIG.infoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-teal-700 hover:underline font-medium"
+              >
+                himex.duckdns.org
+              </a>
               {stats && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -154,18 +163,18 @@ export function OverviewSection({
           <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-500 font-mono tabular-nums">
             <img
               src={TATA_CHAIN_CONFIG.logoUrl}
-              alt="TATA"
+              alt="HMX"
               className="w-3.5 h-3.5 rounded-full object-cover shrink-0"
             />
-            <span>Supply Cap: 1,000,000,000 TATA</span>
+            <span>Supply Cap: 1,000,000,000 HMX</span>
           </div>
         </div>
       </div>
 
       {error && (
         <EmptyNodeNotice
-          title="No Live TataService Node Connected"
-          message={`Unable to fetch live chain telemetry (${error}). Connect this explorer to your Ubuntu node's /rpc and /api/v1 endpoints to inspect real blocks and transactions.`}
+          title="No Live HIMEX Smart Chain Node Connected"
+          message={`Unable to fetch live chain telemetry (${error}). Connect this explorer to your node's /rpc and /api/v1 endpoints to inspect real blocks and transactions.`}
           onOpenConfig={onOpenConfig}
         />
       )}
@@ -629,7 +638,7 @@ export function TransactionDetailView({
             <dd className="md:col-span-3 font-mono text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
               <img
                 src={TATA_CHAIN_CONFIG.logoUrl}
-                alt="TATA"
+                alt="HMX"
                 className="w-4 h-4 rounded-full object-cover shrink-0"
               />
               <span>{formatTata(tx.value_wei, 8)}</span>
@@ -722,7 +731,7 @@ export function AddressDetailView({
       return;
     }
     if (!isTataNetwork) {
-      setTxStatus('Switch your wallet to TataService Blockchain (Chain ID 810161) before sending.');
+      setTxStatus('Switch your wallet to HIMEX Smart Chain (Chain ID 810161) before sending.');
       return;
     }
     setSending(true);
@@ -777,11 +786,11 @@ export function AddressDetailView({
         <div className={`mt-5 grid grid-cols-1 gap-6 ${showQr ? 'lg:grid-cols-12 items-start' : ''}`}>
           <div className={`grid grid-cols-1 sm:grid-cols-3 gap-6 ${showQr ? 'lg:col-span-8' : ''}`}>
             <div>
-              <div className="text-xs text-slate-500">Native TATA Balance</div>
+              <div className="text-xs text-slate-500">Native HMX Balance</div>
               <div className="mt-1.5 flex items-center gap-2">
                 <img
                   src={TATA_CHAIN_CONFIG.logoUrl}
-                  alt="TATA"
+                  alt="HMX"
                   className="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0"
                 />
                 <span className="text-xl font-semibold font-mono tabular-nums text-slate-900">
@@ -821,10 +830,10 @@ export function AddressDetailView({
         <div className="flex items-center gap-2 mb-1">
           <img
             src={TATA_CHAIN_CONFIG.logoUrl}
-            alt="TATA"
+            alt="HMX"
             className="w-5 h-5 rounded-full object-cover shrink-0"
           />
-          <h2 className="text-base font-semibold text-slate-900">Send Native TATA via Connected Wallet</h2>
+          <h2 className="text-base font-semibold text-slate-900">Send Native HMX via Connected Wallet</h2>
         </div>
         <p className="text-xs text-slate-500 mb-4">
           Signs and broadcasts a real EIP-1559 native coin transaction through your connected Web3 wallet (Chain ID 810161).
@@ -843,7 +852,7 @@ export function AddressDetailView({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Amount (TATA)</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Amount (HMX)</label>
             <input
               type="number"
               step="any"
@@ -861,7 +870,7 @@ export function AddressDetailView({
               disabled={sending}
               className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-md transition-colors"
             >
-              <span>{sending ? 'Signing...' : 'Send TATA'}</span>
+              <span>{sending ? 'Signing...' : 'Send HMX'}</span>
               <ArrowUpRight className="w-4 h-4" />
             </button>
           </div>

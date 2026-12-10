@@ -61,7 +61,7 @@ function validateRpcPayload(reqItem: z.infer<typeof JsonRpcRequestSchema>): stri
   }
 
   if (!ALLOWED_RPC_METHODS.has(method)) {
-    return `Method "${method}" is not supported on TataService RPC gateway`;
+    return `Method "${method}" is not supported on HIMEX RPC gateway`;
   }
 
   // Validate raw signed transaction inputs strictly before forwarding to Geth
@@ -115,7 +115,7 @@ export function createRpcGatewayRouter(): Router {
     max: env.RPC_RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
-    message: rpcError(null, -32005, 'Rate limit exceeded on TataService RPC gateway'),
+    message: rpcError(null, -32005, 'Rate limit exceeded on HIMEX RPC gateway'),
   });
 
   router.post('/', rpcLimiter, async (req: Request, res: Response) => {
