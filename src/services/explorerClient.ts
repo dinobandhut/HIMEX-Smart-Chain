@@ -11,9 +11,26 @@ export interface ExplorerStats {
   finalizedEpoch: number;
   totalTransactions: number;
   gasPriceWei: string;
+  transferFeeUsdt?: string;
+  hmxPriceUsdt?: string;
+  configuredGasPriceWei?: string;
+  estimatedTransferFeeHmx?: string;
   activeValidators: number;
   totalStakedGwei: string;
   source: 'indexer-api' | 'direct-rpc';
+}
+
+export interface GasFeeConfig {
+  transferFeeUsdt: string;
+  hmxPriceUsdt: string;
+  transferGasLimit: number;
+  configuredGasPriceWei: string;
+  configuredGasPriceGwei: string;
+  estimatedTransferFeeHmx: string;
+  gasPriceWei: string;
+  ownerAddress: string;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface ExplorerBlock {
@@ -765,6 +782,41 @@ export class TataExplorerClient {
     }
 
     return null;
+  }
+
+  async getGasConfig(): Promise<GasFeeConfig> {
+    try {
+      return await fetchJson<GasFeeConfig>(`${this.apiUrl}/gas`);
+    } catch {
+      const provider = this.getRpcProvider();
+      const feeData = await provider.getFeeData().catch(() => null);
+      const defaultGasPriceWei = 1_190_476_190_476_190n; // $0.25 USDT at $0.01/HMX for 21,000 gas
+      const upstreamWei = feeData?.gasPrice ?? defaultGasPriceWei;
+      const effectiveWei = defaultGasPriceWei > upstreamWei ? defaultGasPriceWei : upstreamWei;
+      return {
+        transferFeeUsdt: '0.25',
+        hmxPriceUsdt: '0.01',
+        transferGasLimit: 21_000,
+        configuredGasPriceWei: defaultGasPriceWei.toString(10),
+        configuredGasPriceGwei: formatUnits(defaultGasPriceWei, 'gwei'),
+        estimatedTransferFeeHmx: formatEther(defaultGasPriceWei * 21_000n),
+        gasPriceWei: effectiveWei.toString(10),
+        ownerAddress: '0x3f48248ffe235a5205d1d781fb6c852c71fc1556',
+      };
+    }
+  }
+
+  async updateGasConfig(payload: {
+    transferFeeUsdt: string;
+    hmxPriceUsdt: string;
+    issuedAt: number;
+    signature: string;
+  }): Promise<GasFeeConfig> {
+    return fetchJson<GasFeeConfig>(`${this.apiUrl}/gas/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
   }
 }
 

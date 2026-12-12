@@ -151,7 +151,7 @@ export function OverviewSection({
             {loading ? '...' : stats ? formatGwei(stats.gasPriceWei) : '—'}
           </div>
           <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-            Indexed Txs: {stats ? stats.totalTransactions.toLocaleString() : '—'}
+            Coin Transfer Fee: ${stats?.transferFeeUsdt ?? '0.25'} USDT · {stats ? stats.totalTransactions.toLocaleString() : '0'} Txs
           </div>
         </div>
 

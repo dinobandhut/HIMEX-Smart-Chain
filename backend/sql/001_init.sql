@@ -136,3 +136,15 @@ CREATE TABLE IF NOT EXISTS mining_pending_rewards (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS chain_gas_config (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  transfer_fee_usdt NUMERIC(18, 6) NOT NULL DEFAULT 0.250000,
+  hmx_price_usdt NUMERIC(18, 8) NOT NULL DEFAULT 0.01000000,
+  updated_by VARCHAR(42),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO chain_gas_config (id, transfer_fee_usdt, hmx_price_usdt)
+VALUES (1, 0.250000, 0.01000000)
+ON CONFLICT (id) DO NOTHING;
+

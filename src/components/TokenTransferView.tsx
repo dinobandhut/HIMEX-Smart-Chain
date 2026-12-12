@@ -14,7 +14,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Coins,
+  Fuel,
   Network,
+  Pencil,
   PlusCircle,
   RefreshCw,
   Send,
@@ -23,7 +25,7 @@ import {
 } from 'lucide-react';
 import { TATA_CHAIN_CONFIG } from '../config/chain';
 import { EthereumProvider } from '../hooks/useMetaMask';
-import { ExplorerTransaction, TataExplorerClient } from '../services/explorerClient';
+import { ExplorerTransaction, GasFeeConfig, TataExplorerClient } from '../services/explorerClient';
 import { AddressQrCard } from './AddressQrCard';
 import { formatTata, formatUnixTimestamp, shortHash } from './Formatters';
 
@@ -116,6 +118,16 @@ export function TokenTransferView({
   const [recentTxs, setRecentTxs] = useState<ExplorerTransaction[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  // Gas fee configuration (default $0.25 USDT, editable by Owner Wallet)
+  const [gasConfig, setGasConfig] = useState<GasFeeConfig | null>(null);
+  const [editFeeUsdt, setEditFeeUsdt] = useState('0.25');
+  const [editHmxPriceUsdt, setEditHmxPriceUsdt] = useState('0.01');
+  const [savingGasFee, setSavingGasFee] = useState(false);
+  const [gasEditStatus, setGasEditStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const isOwnerWallet =
+    Boolean(walletAccount) && walletAccount!.toLowerCase() === TATA_CHAIN_CONFIG.ownerAddress.toLowerCase();
+
   useEffect(() => {
     if (initialRecipient) {
       setRecipient(initialRecipient);
@@ -131,6 +143,21 @@ export function TokenTransferView({
     }
     return rpcUrl;
   })();
+
+  const loadGasConfig = useCallback(async () => {
+    try {
+      const cfg = await client.getGasConfig();
+      setGasConfig(cfg);
+      setEditFeeUsdt(cfg.transferFeeUsdt);
+      setEditHmxPriceUsdt(cfg.hmxPriceUsdt);
+    } catch {
+      // Fallback handled inside client.getGasConfig()
+    }
+  }, [client]);
+
+  useEffect(() => {
+    void loadGasConfig();
+  }, [loadGasConfig]);
 
   const loadRecentTransfers = useCallback(async () => {
     if (!walletAccount) {
@@ -229,15 +256,83 @@ export function TokenTransferView({
     if (assetType === 'native') {
       if (!balanceTata) return;
       const numeric = Number(balanceTata);
-      if (Number.isNaN(numeric) || numeric <= 0.0001) {
+      const estimatedFeeHmx = gasConfig ? Number(gasConfig.estimatedTransferFeeHmx) : 0.0001;
+      const gasReserve = Math.max(0.0001, Number.isFinite(estimatedFeeHmx) ? estimatedFeeHmx : 0.0001);
+      if (Number.isNaN(numeric) || numeric <= gasReserve) {
         setAmount('0');
         return;
       }
-      // Leave small gas buffer (0.0001 HMX)
-      const safeMax = Math.max(0, numeric - 0.0001);
+      const safeMax = Math.max(0, numeric - gasReserve);
       setAmount(safeMax.toFixed(6).replace(/\.?0+$/, ''));
     } else if (loadedToken) {
       setAmount(loadedToken.balanceFormatted);
+    }
+  };
+
+  const handleSaveGasFee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGasEditStatus(null);
+    if (!activeProvider || !walletAccount || isReadOnly) {
+      setGasEditStatus({ type: 'error', message: 'Connect the owner wallet first to sign and save gas fee.' });
+      onOpenWalletModal();
+      return;
+    }
+    if (!isOwnerWallet) {
+      setGasEditStatus({
+        type: 'error',
+        message: `Restricted to owner wallet ${shortHash(TATA_CHAIN_CONFIG.ownerAddress, 6, 4)}.`,
+      });
+      return;
+    }
+
+    const cleanFee = editFeeUsdt.trim();
+    const cleanPrice = editHmxPriceUsdt.trim();
+    const feeNum = Number(cleanFee);
+    const priceNum = Number(cleanPrice);
+    if (!Number.isFinite(feeNum) || feeNum < 0 || feeNum > 1000) {
+      setGasEditStatus({ type: 'error', message: 'Enter a valid transfer gas fee between 0 and 1000 USDT.' });
+      return;
+    }
+    if (!Number.isFinite(priceNum) || priceNum <= 0 || priceNum > 1_000_000) {
+      setGasEditStatus({ type: 'error', message: 'Enter a valid HMX price greater than 0 USDT.' });
+      return;
+    }
+
+    setSavingGasFee(true);
+    try {
+      const issuedAt = Date.now();
+      const message = [
+        'HIMEX Smart Chain Gas Fee Update',
+        `Chain ID: ${TATA_CHAIN_CONFIG.chainIdDecimal}`,
+        `Transfer Gas Fee (USDT): ${cleanFee}`,
+        `HMX Price (USDT): ${cleanPrice}`,
+        `Issued At: ${issuedAt}`,
+      ].join('\n');
+
+      const browserProv = new BrowserProvider(activeProvider);
+      const signer = await browserProv.getSigner();
+      const signature = await signer.signMessage(message);
+
+      const updated = await client.updateGasConfig({
+        transferFeeUsdt: cleanFee,
+        hmxPriceUsdt: cleanPrice,
+        issuedAt,
+        signature,
+      });
+      setGasConfig(updated);
+      setEditFeeUsdt(updated.transferFeeUsdt);
+      setEditHmxPriceUsdt(updated.hmxPriceUsdt);
+      setGasEditStatus({
+        type: 'success',
+        message: `Coin transfer gas fee updated to $${updated.transferFeeUsdt} USDT (${Number(updated.estimatedTransferFeeHmx).toLocaleString(undefined, { maximumFractionDigits: 6 })} HMX)!`,
+      });
+    } catch (err) {
+      setGasEditStatus({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to update coin transfer gas fee.',
+      });
+    } finally {
+      setSavingGasFee(false);
     }
   };
 
@@ -303,10 +398,22 @@ export function TokenTransferView({
 
       if (assetType === 'native') {
         const valueWei = parseEther(amtTrimmed);
-        const readProv = new JsonRpcProvider(rpcUrl, TATA_CHAIN_CONFIG.chainIdDecimal, { staticNetwork: true });
-        const balWei = await browserProv.getBalance(walletAccount).catch(() => readProv.getBalance(walletAccount));
-        if (valueWei > balWei) {
-          throw new Error(`Insufficient HMX balance (Available: ${formatEther(balWei)} HMX).`);
+        const readProv = new JsonRpcProvider(effectiveRpcUrl, TATA_CHAIN_CONFIG.chainIdDecimal, { staticNetwork: true });
+        const [balWei, feeData] = await Promise.all([
+          browserProv.getBalance(walletAccount).catch(() => readProv.getBalance(walletAccount)),
+          readProv.getFeeData().catch(() => null),
+        ]);
+
+        const configuredGasPriceWei = BigInt(gasConfig?.configuredGasPriceWei ?? '1000000000');
+        const upstreamGasPriceWei = feeData?.gasPrice ?? configuredGasPriceWei;
+        const effectiveGasPriceWei =
+          configuredGasPriceWei > upstreamGasPriceWei ? configuredGasPriceWei : upstreamGasPriceWei;
+        const requiredGasWei = 21000n * effectiveGasPriceWei;
+
+        if (valueWei + requiredGasWei > balWei) {
+          throw new Error(
+            `Insufficient HMX balance for transfer + $${gasConfig?.transferFeeUsdt ?? '0.25'} USDT gas fee (Need ${formatEther(valueWei + requiredGasWei)} HMX, Available ${formatEther(balWei)} HMX).`
+          );
         }
 
         setTxStatus({ type: 'info', message: 'Waiting for wallet signature...' });
@@ -314,6 +421,8 @@ export function TokenTransferView({
           to: recipientChecksum,
           value: valueWei,
           gasLimit: 21000n,
+          maxFeePerGas: effectiveGasPriceWei,
+          maxPriorityFeePerGas: effectiveGasPriceWei,
         });
         setTxStatus({
           type: 'info',
@@ -635,6 +744,28 @@ export function TokenTransferView({
                   />
                 </div>
 
+                {/* Coin Transfer Gas Fee Breakdown */}
+                <div className="p-3 rounded-md bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-slate-700">
+                    <Fuel className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    <span>Coin Transfer Gas Fee:</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      ${gasConfig?.transferFeeUsdt ?? '0.25'} USDT
+                    </span>
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-600 tabular-nums">
+                    ≈{' '}
+                    {Number(gasConfig?.estimatedTransferFeeHmx ?? '25').toLocaleString(undefined, {
+                      maximumFractionDigits: 6,
+                    })}{' '}
+                    HMX ·{' '}
+                    {Number(gasConfig?.configuredGasPriceGwei ?? '1190476').toLocaleString(undefined, {
+                      maximumFractionDigits: 2,
+                    })}{' '}
+                    Gwei (1 HMX = ${gasConfig?.hmxPriceUsdt ?? '0.01'})
+                  </div>
+                </div>
+
                 {!walletAccount || isReadOnly ? (
                   <button
                     type="button"
@@ -716,6 +847,113 @@ export function TokenTransferView({
                 </div>
               )}
             </div>
+          )}
+
+          {/* Owner Wallet Gas Fee Editor */}
+          {isOwnerWallet && (
+            <form
+              onSubmit={handleSaveGasFee}
+              className="pt-5 border-t border-slate-200 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <Pencil className="w-3.5 h-3.5 text-teal-700" />
+                  <span>Owner Settings: Edit Coin Transfer Gas Fee (USDT)</span>
+                </div>
+                <span className="text-[11px] font-mono text-slate-500">
+                  Owner {shortHash(TATA_CHAIN_CONFIG.ownerAddress, 6, 4)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Coin Transfer Gas Fee (USDT)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="1000"
+                    required
+                    value={editFeeUsdt}
+                    onChange={(e) => setEditFeeUsdt(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {['0.05', '0.10', '0.25', '0.50', '1.00'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setEditFeeUsdt(preset)}
+                        className="px-2 py-0.5 text-[10px] font-mono bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-200"
+                      >
+                        ${preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    HMX Reference Price (USDT)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.000001"
+                    max="1000000"
+                    required
+                    value={editHmxPriceUsdt}
+                    onChange={(e) => setEditHmxPriceUsdt(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {['0.01', '0.05', '0.10', '0.50', '1.00'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setEditHmxPriceUsdt(preset)}
+                        className="px-2 py-0.5 text-[10px] font-mono bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-200"
+                      >
+                        ${preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="text-[11px] font-mono text-slate-600">
+                  Preview Fee:{' '}
+                  {Number(editHmxPriceUsdt) > 0 && Number(editFeeUsdt) >= 0
+                    ? `${(Number(editFeeUsdt) / Number(editHmxPriceUsdt)).toLocaleString(undefined, {
+                        maximumFractionDigits: 6,
+                      })} HMX ($${editFeeUsdt || '0'} USDT)`
+                    : '—'}
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingGasFee}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{savingGasFee ? 'Signing & Saving...' : 'Sign & Save Gas Fee'}</span>
+                </button>
+              </div>
+
+              {gasEditStatus && (
+                <div
+                  className={`p-2.5 rounded-md border text-xs ${
+                    gasEditStatus.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  {gasEditStatus.message}
+                </div>
+              )}
+            </form>
           )}
         </div>
 

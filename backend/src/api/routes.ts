@@ -1,7 +1,13 @@
 import { Router, Request, Response } from 'express';
-import { Interface, formatUnits, getAddress } from 'ethers';
+import { Interface, formatUnits, getAddress, verifyMessage } from 'ethers';
 import { z } from 'zod';
 import { env } from '../config/env';
+import {
+  buildGasConfigSignMessage,
+  computeGasFeeSnapshot,
+  getGasFeeConfig,
+  invalidateGasFeeCache,
+} from '../config/gasFeeConfig';
 import { query } from '../db/pool';
 import { gethRpcCall, lighthouseGet, BeaconValidatorEntry } from '../rpc/gethClient';
 import { verifyAndStoreContract } from '../verifier/contractVerifier';
@@ -157,7 +163,7 @@ export function createExplorerRouter(): Router {
   const router = Router();
 
   router.get('/stats', async (_req: Request, res: Response) => {
-    const [cpRes, valStatsRes, gasHex] = await Promise.all([
+    const [cpRes, valStatsRes, gasHex, gasCfg] = await Promise.all([
       query<{
         latest_indexed_block: string;
         finalized_block: string;
@@ -174,6 +180,7 @@ export function createExplorerRouter(): Router {
          FROM validators`
       ),
       gethRpcCall<string>('eth_gasPrice').catch(() => null),
+      getGasFeeConfig(),
     ]);
 
     const cp = cpRes.rows[0];
@@ -194,6 +201,10 @@ export function createExplorerRouter(): Router {
       }
     }
 
+    const upstreamGasWei = gasHex ? BigInt(gasHex) : BigInt(cp?.avg_gas_price_wei ?? '1000000000');
+    const configuredGasWei = BigInt(gasCfg.configuredGasPriceWei);
+    const effectiveGasWei = configuredGasWei > upstreamGasWei ? configuredGasWei : upstreamGasWei;
+
     res.json({
       chainName: 'HIMEX Smart Chain',
       symbol: 'HMX',
@@ -204,7 +215,11 @@ export function createExplorerRouter(): Router {
       justifiedEpoch: Number(cp?.justified_epoch ?? 0),
       finalizedEpoch: Number(cp?.finalized_epoch ?? 0),
       totalTransactions: Number(cp?.total_txs ?? 0),
-      gasPriceWei: gasHex ? BigInt(gasHex).toString(10) : cp?.avg_gas_price_wei ?? '1000000000',
+      gasPriceWei: effectiveGasWei.toString(10),
+      transferFeeUsdt: gasCfg.transferFeeUsdt,
+      hmxPriceUsdt: gasCfg.hmxPriceUsdt,
+      configuredGasPriceWei: gasCfg.configuredGasPriceWei,
+      estimatedTransferFeeHmx: gasCfg.estimatedTransferFeeHmx,
       activeValidators,
       totalStakedGwei,
       updatedAt: cp?.updated_at ?? null,
@@ -550,16 +565,111 @@ export function createExplorerRouter(): Router {
   });
 
   router.get('/gas', async (_req: Request, res: Response) => {
-    const [gasHex, recentBlocks] = await Promise.all([
+    const [gasHex, recentBlocks, gasCfg] = await Promise.all([
       gethRpcCall<string>('eth_gasPrice').catch(() => null),
       query<{ number: string; base_fee_per_gas: string; gas_used: string; gas_limit: string; timestamp: string }>(
         'SELECT number, base_fee_per_gas, gas_used, gas_limit, timestamp FROM blocks ORDER BY number DESC LIMIT 20'
       ),
+      getGasFeeConfig(),
     ]);
 
+    const upstreamGasWei = gasHex
+      ? BigInt(gasHex)
+      : BigInt(recentBlocks.rows[0]?.base_fee_per_gas ?? '1000000000');
+    const configuredGasWei = BigInt(gasCfg.configuredGasPriceWei);
+    const effectiveGasWei = configuredGasWei > upstreamGasWei ? configuredGasWei : upstreamGasWei;
+
     res.json({
-      gasPriceWei: gasHex ? BigInt(gasHex).toString(10) : recentBlocks.rows[0]?.base_fee_per_gas ?? '1000000000',
+      gasPriceWei: effectiveGasWei.toString(10),
+      ...gasCfg,
+      ownerAddress: getAddress(env.OWNER_ADDRESS),
       recentBlocks: recentBlocks.rows,
+    });
+  });
+
+  const UpdateGasConfigSchema = z.object({
+    transferFeeUsdt: z.string().regex(/^\d+(\.\d{1,6})?$/, 'transferFeeUsdt must be a valid decimal up to 6 decimals'),
+    hmxPriceUsdt: z.string().regex(/^\d+(\.\d{1,8})?$/, 'hmxPriceUsdt must be a valid decimal up to 8 decimals'),
+    issuedAt: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
+  });
+
+  router.post('/gas/config', async (req: Request, res: Response) => {
+    const parsed = UpdateGasConfigSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid gas fee config payload', details: parsed.error.flatten() });
+      return;
+    }
+
+    const { transferFeeUsdt, hmxPriceUsdt, issuedAt, signature } = parsed.data;
+    const feeNum = Number(transferFeeUsdt);
+    const priceNum = Number(hmxPriceUsdt);
+    if (!Number.isFinite(feeNum) || feeNum < 0 || feeNum > 1000) {
+      res.status(400).json({ error: 'Coin transfer gas fee in USDT must be between 0 and 1000' });
+      return;
+    }
+    if (!Number.isFinite(priceNum) || priceNum <= 0 || priceNum > 1_000_000) {
+      res.status(400).json({ error: 'HMX price in USDT must be greater than 0 and <= 1,000,000' });
+      return;
+    }
+    if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
+      res.status(400).json({ error: 'Signature timestamp expired; please sign again.' });
+      return;
+    }
+
+    const message = buildGasConfigSignMessage({
+      chainId: env.CHAIN_ID,
+      transferFeeUsdt,
+      hmxPriceUsdt,
+      issuedAt,
+    });
+
+    let recovered: string;
+    try {
+      recovered = verifyMessage(message, signature);
+    } catch {
+      res.status(400).json({ error: 'Failed to verify owner wallet signature' });
+      return;
+    }
+
+    if (recovered.toLowerCase() !== env.OWNER_ADDRESS.toLowerCase()) {
+      res.status(403).json({
+        error: `Only the owner wallet (${getAddress(env.OWNER_ADDRESS)}) can edit the coin transfer gas fee.`,
+      });
+      return;
+    }
+
+    const ownerChecksum = getAddress(env.OWNER_ADDRESS);
+    const upserted = await query<{
+      transfer_fee_usdt: string;
+      hmx_price_usdt: string;
+      updated_by: string | null;
+      updated_at: string;
+    }>(
+      `INSERT INTO chain_gas_config (id, transfer_fee_usdt, hmx_price_usdt, updated_by, updated_at)
+       VALUES (1, $1::numeric, $2::numeric, $3, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         transfer_fee_usdt = EXCLUDED.transfer_fee_usdt,
+         hmx_price_usdt = EXCLUDED.hmx_price_usdt,
+         updated_by = EXCLUDED.updated_by,
+         updated_at = NOW()
+       RETURNING transfer_fee_usdt::text, hmx_price_usdt::text, updated_by, updated_at::text`,
+      [transferFeeUsdt, hmxPriceUsdt, ownerChecksum]
+    );
+
+    const row = upserted.rows[0];
+    const snapshot = computeGasFeeSnapshot(
+      row.transfer_fee_usdt,
+      row.hmx_price_usdt,
+      row.updated_by,
+      row.updated_at
+    );
+    invalidateGasFeeCache(snapshot);
+
+    res.json({
+      updated: true,
+      ownerAddress: ownerChecksum,
+      ...snapshot,
     });
   });
 

@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { Transaction } from 'ethers';
 import { z } from 'zod';
 import { env } from '../config/env';
+import { getGasFeeConfig } from '../config/gasFeeConfig';
 import { gethRawForward } from './gethClient';
 import { rpcRequestDurationSeconds, rpcRequestsTotal } from '../metrics/prometheus';
 
@@ -116,6 +117,29 @@ function validateRpcPayload(reqItem: z.infer<typeof JsonRpcRequestSchema>): stri
   return null;
 }
 
+function applyGasFloorToRpcResult(
+  method: string,
+  payload: unknown,
+  minGasPriceWei: bigint
+): unknown {
+  if (
+    minGasPriceWei <= 0n ||
+    (method !== 'eth_gasPrice' && method !== 'eth_maxPriorityFeePerGas') ||
+    !payload ||
+    typeof payload !== 'object'
+  ) {
+    return payload;
+  }
+  const obj = payload as { result?: unknown };
+  if (typeof obj.result === 'string' && /^0x[0-9a-fA-F]+$/.test(obj.result)) {
+    const upstreamWei = BigInt(obj.result);
+    if (minGasPriceWei > upstreamWei) {
+      return { ...obj, result: `0x${minGasPriceWei.toString(16)}` };
+    }
+  }
+  return payload;
+}
+
 export function createRpcGatewayRouter(): Router {
   const router = Router();
 
@@ -176,11 +200,31 @@ export function createRpcGatewayRouter(): Router {
 
     try {
       const forwardPayload = isBatch ? validatedItems : validatedItems[0];
-      const { status, data } = await gethRawForward(forwardPayload);
+      const needsGasFloor = validatedItems.some(
+        (item) => item.method === 'eth_gasPrice' || item.method === 'eth_maxPriorityFeePerGas'
+      );
+      const [{ status, data }, gasCfg] = await Promise.all([
+        gethRawForward(forwardPayload),
+        needsGasFloor ? getGasFeeConfig() : Promise.resolve(null),
+      ]);
+
       for (const item of validatedItems) {
         rpcRequestsTotal.inc({ method: item.method, status: 'ok' });
       }
-      res.status(status).json(data);
+
+      let responseData = data;
+      if (gasCfg && status >= 200 && status < 300) {
+        const minGasWei = BigInt(gasCfg.configuredGasPriceWei);
+        if (isBatch && Array.isArray(data)) {
+          responseData = data.map((entry, idx) =>
+            applyGasFloorToRpcResult(validatedItems[idx]?.method ?? '', entry, minGasWei)
+          );
+        } else if (!isBatch) {
+          responseData = applyGasFloorToRpcResult(validatedItems[0].method, data, minGasWei);
+        }
+      }
+
+      res.status(status).json(responseData);
     } catch (err) {
       for (const item of validatedItems) {
         rpcRequestsTotal.inc({ method: item.method, status: 'upstream_error' });
