@@ -9,6 +9,7 @@ import { ChainIndexer } from './indexer/chainIndexer';
 import { metricsRegistry } from './metrics/prometheus';
 import { createRpcGatewayRouter } from './rpc/gateway';
 import { createExplorerRouter } from './api/routes';
+import { createMiningRouter } from './api/miningRoutes';
 import { createAdminRouter } from './api/adminRoutes';
 
 async function bootstrap(): Promise<void> {
@@ -51,6 +52,7 @@ async function bootstrap(): Promise<void> {
 
   app.use('/rpc', createRpcGatewayRouter());
   app.use('/api/v1', apiLimiter, createExplorerRouter());
+  app.use('/api/v1/mining', apiLimiter, createMiningRouter());
   app.use('/api/v1/admin', createAdminRouter(indexer));
 
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

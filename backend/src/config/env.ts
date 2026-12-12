@@ -29,6 +29,22 @@ const EnvSchema = z.object({
     .default('true')
     .transform((v) => v.toLowerCase() === 'true'),
   INDEXER_POLL_MS: z.coerce.number().int().min(500).default(3000),
+  MINER_CONTRACT_ADDRESS: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const trimmed = v?.trim() || '';
+      return /^0x[0-9a-fA-F]{40}$/.test(trimmed) ? trimmed : '';
+    }),
+  MINER_RELAYER_PRIVATE_KEY: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const trimmed = v?.trim() || '';
+      if (!trimmed) return '';
+      const withPrefix = trimmed.startsWith('0x') ? trimmed : `0x${trimmed}`;
+      return /^0x[0-9a-fA-F]{64}$/.test(withPrefix) ? withPrefix : '';
+    }),
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;

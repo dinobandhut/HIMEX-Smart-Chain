@@ -117,7 +117,7 @@ services:
       - --metrics
       - --metrics-address=0.0.0.0
       - --metrics-port=5064
-      - --graffiti=TataService-Validator
+      - --graffiti=HIMEX-Validator
     networks:
       - tata-net
 
@@ -161,6 +161,8 @@ services:
       ADMIN_API_JWT_SECRET: ${ADMIN_API_JWT_SECRET:-CHANGE_ME_64_CHAR_RANDOM_HEX_SECRET}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       INDEXER_ENABLED: "true"
+      MINER_CONTRACT_ADDRESS: ${MINER_CONTRACT_ADDRESS:-}
+      MINER_RELAYER_PRIVATE_KEY: ${MINER_RELAYER_PRIVATE_KEY:-}
     ports:
       - "127.0.0.1:4000:4000"
     networks:

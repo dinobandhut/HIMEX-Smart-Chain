@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # =============================================================================
-# TataService Blockchain — Deterministic Execution & Consensus Genesis Builder
-# Ensures Execution alloc + Beacon genesis validator stake == 1,000,000,000 TATA
+# HIMEX Smart Chain — Deterministic Execution & Consensus Genesis Builder
+# Ensures Execution alloc + Beacon genesis validator stake == 1,000,000,000 HMX
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,7 +50,7 @@ if [[ -f "${CONSENSUS_DIR}/genesis.ssz" && ! -f "${MNEMONIC_YAML}" && "${FORCE_R
   exit 0
 fi
 
-echo "Updating ${EXEC_DIR}/genesis.json with exact 1,000,000,000 TATA allocation..."
+echo "Updating ${EXEC_DIR}/genesis.json with exact 1,000,000,000 HMX allocation..."
 node -e '
 const fs = require("fs");
 const genesisPath = process.argv[1];
@@ -92,7 +92,7 @@ addAlloc(process.env.TATA_LIQUIDITY_ADDR, liquidity);
 addAlloc(process.env.TATA_VALIDATOR_OPS_ADDR, ops);
 
 fs.writeFileSync(genesisPath, JSON.stringify(genesis, null, 2) + "\n");
-console.log("Updated genesis.json timestamp=" + genesis.timestamp + " beaconStakeTATA=" + (beaconStake / WEI).toString());
+console.log("Updated genesis.json timestamp=" + genesis.timestamp + " beaconStakeHMX=" + (beaconStake / WEI).toString());
 ' "${EXEC_DIR}/genesis.json"
 
 sed -i.bak -E "s/^MIN_GENESIS_TIME:.*/MIN_GENESIS_TIME: ${GENESIS_TIMESTAMP}/" "${CONSENSUS_DIR}/config.yaml"

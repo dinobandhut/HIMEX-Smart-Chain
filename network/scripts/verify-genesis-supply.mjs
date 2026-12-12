@@ -66,13 +66,13 @@ console.log(
   JSON.stringify(
     {
       status: 'OK',
-      blockchain: 'TataService Blockchain (Tata Chain)',
-      symbol: 'TATA',
+      blockchain: 'HIMEX Smart Chain',
+      symbol: 'HMX',
       chainId: EXPECTED_CHAIN_ID,
-      executionAllocTATA: (executionAllocWei / WEI_PER_TATA).toString(),
+      executionAllocHMX: (executionAllocWei / WEI_PER_TATA).toString(),
       beaconGenesisValidators: valCount.toString(),
-      beaconStakeTATA: (beaconStakeWei / WEI_PER_TATA).toString(),
-      totalSupplyTATA: (combinedSupplyWei / WEI_PER_TATA).toString(),
+      beaconStakeHMX: (beaconStakeWei / WEI_PER_TATA).toString(),
+      totalSupplyHMX: (combinedSupplyWei / WEI_PER_TATA).toString(),
       totalSupplyWei: combinedSupplyWei.toString(),
     },
     null,

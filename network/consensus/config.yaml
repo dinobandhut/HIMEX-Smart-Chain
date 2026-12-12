@@ -1,6 +1,6 @@
-# TataService Blockchain (Tata Chain) — Lighthouse Consensus Layer Config
+# HIMEX Smart Chain — Lighthouse Consensus Layer Config
 # Compatible with unmodified sigp/lighthouse (PRESET_BASE: mainnet) + Go-Ethereum
-# Chain ID: 810161 | Native Coin: TATA | Cap Model: Option A (Fixed 1B Genesis Supply + Staking Reserve)
+# Chain ID: 810161 | Native Coin: HMX | Cap Model: Option A (Fixed 1B Genesis Supply + Staking Reserve)
 
 PRESET_BASE: 'mainnet'
 CONFIG_NAME: 'tataservice'
@@ -32,7 +32,7 @@ MIN_VALIDATOR_WITHDRAWABILITY_DELAY: 256
 SHARD_COMMITTEE_PERIOD: 256
 ETH1_FOLLOW_DISTANCE: 16
 
-# Validator Lifecycle & Slashing Parameters (in Gwei-TATA; 1 TATA = 10^9 Gwei)
+# Validator Lifecycle & Slashing Parameters (in Gwei-HMX; 1 HMX = 10^9 Gwei)
 INACTIVITY_SCORE_BIAS: 4
 INACTIVITY_SCORE_RECOVERY_RATE: 16
 EJECTION_BALANCE: 16000000000

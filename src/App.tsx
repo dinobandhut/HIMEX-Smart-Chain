@@ -548,6 +548,7 @@ export default function App() {
 
         {route.view === 'mining' && (
           <MiningView
+            apiUrl={apiUrl}
             rpcUrl={rpcUrl}
             walletAccount={wallet.account}
             activeProvider={wallet.activeProvider}

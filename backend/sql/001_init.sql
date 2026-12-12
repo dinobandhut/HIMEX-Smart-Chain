@@ -126,3 +126,13 @@ CREATE TABLE IF NOT EXISTS chain_checkpoints (
 INSERT INTO chain_checkpoints (id, latest_indexed_block)
 VALUES (1, -1)
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS mining_pending_rewards (
+  address VARCHAR(42) PRIMARY KEY,
+  pending_wei NUMERIC(78, 0) NOT NULL DEFAULT 0,
+  claimed_wei NUMERIC(78, 0) NOT NULL DEFAULT 0,
+  blocks_mined BIGINT NOT NULL DEFAULT 0,
+  last_claim_tx VARCHAR(66),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+

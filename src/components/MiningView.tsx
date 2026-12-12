@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Rocket,
   Share2,
+  Smartphone,
   Terminal,
   Wallet,
   Zap,
@@ -114,6 +115,7 @@ function loadOrGetWorkerKey(): string | null {
 }
 
 export function MiningView({
+  apiUrl,
   rpcUrl,
   walletAccount,
   activeProvider,
@@ -126,6 +128,7 @@ export function MiningView({
   onSelectTx,
   onSelectAddress,
 }: {
+  apiUrl: string;
   rpcUrl: string;
   walletAccount: string | null;
   activeProvider: EthereumProvider | null;
@@ -138,8 +141,25 @@ export function MiningView({
   onSelectTx: (hash: string) => void;
   onSelectAddress: (addr: string) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<'mine' | 'deploy' | 'cli'>('mine');
+  const [activeTab, setActiveTab] = useState<'mine' | 'deploy' | 'cli' | 'android'>('mine');
   const [contractInput, setContractInput] = useState<string>(() => getSavedMinerAddress());
+  const [androidRelayerInfo, setAndroidRelayerInfo] = useState<{
+    relayerEnabled: boolean;
+    relayerAddress: string | null;
+  } | null>(null);
+  const [claimMode, setClaimMode] = useState<'manual' | 'auto'>(() => {
+    if (typeof window === 'undefined') return 'manual';
+    return window.localStorage.getItem('himex_mining_claim_mode') === 'auto' ? 'auto' : 'manual';
+  });
+  const [pendingStats, setPendingStats] = useState<{
+    pendingRewardWei: string;
+    pendingRewardHmx: string;
+    totalClaimedHmx: string;
+    pendingBlocks: string;
+    lastClaimTx: string | null;
+  } | null>(null);
+  const [claimAmountInput, setClaimAmountInput] = useState<string>('');
+  const [claimingPending, setClaimingPending] = useState(false);
   const [stats, setStats] = useState<MiningPoolStats | null>(null);
   const [recentMined, setRecentMined] = useState<MinedLogEntry[]>([]);
   const [loadingPool, setLoadingPool] = useState(false);
@@ -407,6 +427,63 @@ export function MiningView({
     Boolean(stats && walletAccount) && stats!.owner.toLowerCase() === walletAccount!.toLowerCase();
   const canManagePool = isChainAdmin || isOwner;
 
+  const refreshPendingLedger = useCallback(async () => {
+    if (!walletAccount) {
+      setPendingStats(null);
+      return;
+    }
+    try {
+      const baseApi = apiUrl.replace(/\/+$/, '');
+      const res = await fetch(`${baseApi}/mining/miner/${getAddress(walletAccount)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        pendingRewardWei?: string;
+        pendingRewardHmx?: string;
+        totalClaimedHmx?: string;
+        pendingBlocks?: string;
+        lastClaimTx?: string | null;
+      };
+      setPendingStats({
+        pendingRewardWei: data.pendingRewardWei ?? '0',
+        pendingRewardHmx: data.pendingRewardHmx ?? '0',
+        totalClaimedHmx: data.totalClaimedHmx ?? '0',
+        pendingBlocks: data.pendingBlocks ?? '0',
+        lastClaimTx: data.lastClaimTx ?? null,
+      });
+    } catch {
+      // Ignore if backend ledger is unreachable in standalone preview
+    }
+  }, [apiUrl, walletAccount]);
+
+  useEffect(() => {
+    void refreshPendingLedger();
+  }, [refreshPendingLedger]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const baseApi = apiUrl.replace(/\/+$/, '');
+    fetch(`${baseApi}/mining/config`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { minerContract?: string | null; relayerEnabled?: boolean; relayerAddress?: string | null } | null) => {
+        if (cancelled || !data) return;
+        setAndroidRelayerInfo({
+          relayerEnabled: Boolean(data.relayerEnabled),
+          relayerAddress: data.relayerAddress ?? null,
+        });
+        if (data.minerContract && isAddress(data.minerContract)) {
+          setContractInput(data.minerContract);
+          saveMinerAddress(data.minerContract);
+          void loadPoolStats(data.minerContract);
+        }
+      })
+      .catch(() => {
+        // Ignore auto-discovery error if backend API is unavailable in preview
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl]);
+
   useEffect(() => {
     if (contractInput && isAddress(contractInput)) {
       void loadPoolStats(contractInput);
@@ -420,6 +497,13 @@ export function MiningView({
       setActiveTab('mine');
     }
   }, [canManagePool, activeTab]);
+
+  const handleChangeClaimMode = (mode: 'manual' | 'auto') => {
+    setClaimMode(mode);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('himex_mining_claim_mode', mode);
+    }
+  };
 
   const leaderboard = useMemo<LeaderboardEntry[]>(() => {
     const map = new Map<string, LeaderboardEntry>();
@@ -556,12 +640,158 @@ export function MiningView({
     ]
   );
 
+  const submitRelayedMiningShare = useCallback(
+    async (nonceStr: string, poolAddr: string, mode: 'manual' | 'auto'): Promise<boolean> => {
+      if (!walletAccount) return false;
+      const beneficiary = getAddress(walletAccount);
+      const baseApi = apiUrl.replace(/\/+$/, '');
+
+      setClaiming(true);
+      try {
+        setMiningMessage({
+          type: 'info',
+          text:
+            mode === 'manual'
+              ? `Block found (nonce ${nonceStr})! Crediting HMX to your claimable pending rewards...`
+              : `Block found (nonce ${nonceStr})! Auto-claiming HMX directly to ${shortHash(beneficiary, 6, 4)}...`,
+        });
+
+        const res = await fetch(`${baseApi}/mining/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            beneficiary,
+            nonce: nonceStr,
+            poolAddress: poolAddr,
+            claimMode: mode,
+          }),
+        });
+        const data = (await res.json()) as {
+          valid?: boolean;
+          relayed?: boolean;
+          txHash?: string;
+          rewardHmx?: string;
+          pendingRewardHmx?: string;
+          message?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.valid || !data.relayed) {
+          throw new Error(data.error || data.message || 'Relayer submission failed.');
+        }
+
+        setFoundSolution(null);
+        setMiningMessage({
+          type: 'success',
+          text:
+            mode === 'manual'
+              ? `Block mined (+${data.rewardHmx ?? '0'} HMX)! Pending claimable balance: ${data.pendingRewardHmx ?? '0'} HMX.`
+              : `Block mined & ${data.rewardHmx ?? ''} HMX sent directly to ${shortHash(beneficiary, 6, 4)}!`,
+          txHash: data.txHash,
+        });
+
+        const [freshStats] = await Promise.all([
+          loadPoolStats(poolAddr),
+          refreshPendingLedger(),
+          onRefreshWallet(),
+        ]);
+
+        if (
+          shouldKeepMiningRef.current &&
+          continuousMode &&
+          freshStats &&
+          !freshStats.paused &&
+          freshStats.poolBalanceWei > 0n
+        ) {
+          startWorkersRef.current?.(freshStats);
+        } else {
+          shouldKeepMiningRef.current = false;
+          setIsMining(false);
+        }
+        return true;
+      } catch (err) {
+        setMiningMessage({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Mining submission failed.',
+        });
+        shouldKeepMiningRef.current = false;
+        setIsMining(false);
+        return false;
+      } finally {
+        setClaiming(false);
+      }
+    },
+    [walletAccount, apiUrl, loadPoolStats, refreshPendingLedger, onRefreshWallet, continuousMode]
+  );
+
+  const handleManualClaimPending = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!walletAccount) {
+      onOpenWalletModal();
+      return;
+    }
+    const pendingWei = BigInt(pendingStats?.pendingRewardWei ?? '0');
+    if (pendingWei <= 0n) {
+      setMiningMessage({ type: 'error', text: 'No pending HMX rewards available to claim yet.' });
+      return;
+    }
+
+    const trimmedAmount = claimAmountInput.trim();
+    setClaimingPending(true);
+    try {
+      const baseApi = apiUrl.replace(/\/+$/, '');
+      const payload: { beneficiary: string; amountHmx?: string } = {
+        beneficiary: getAddress(walletAccount),
+      };
+      if (trimmedAmount) {
+        payload.amountHmx = trimmedAmount;
+      }
+
+      const res = await fetch(`${baseApi}/mining/claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as {
+        claimed?: boolean;
+        txHash?: string;
+        amountHmx?: string;
+        remainingPendingHmx?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.claimed) {
+        throw new Error(data.error || 'Manual reward claim failed');
+      }
+
+      setClaimAmountInput('');
+      setMiningMessage({
+        type: 'success',
+        text: `Claimed ${data.amountHmx ?? ''} HMX straight to ${shortHash(walletAccount, 6, 4)}! Remaining pending: ${data.remainingPendingHmx ?? '0'} HMX.`,
+        txHash: data.txHash,
+      });
+      await Promise.all([refreshPendingLedger(), onRefreshWallet()]);
+    } catch (err) {
+      setMiningMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Manual claim failed.',
+      });
+    } finally {
+      setClaimingPending(false);
+    }
+  };
+
   const startWorkers = useCallback(
     (pool: MiningPoolStats) => {
       if (!walletAccount) return;
       terminateWorkers();
 
-      const beneficiary = getAddress(walletAccount);
+      const useManualVault =
+        claimMode === 'manual' &&
+        Boolean(androidRelayerInfo?.relayerEnabled && androidRelayerInfo?.relayerAddress);
+      const beneficiary =
+        useManualVault && androidRelayerInfo?.relayerAddress
+          ? getAddress(androidRelayerInfo.relayerAddress)
+          : getAddress(walletAccount);
+
       const count = Math.max(1, Math.min(8, threadCount));
       const seedOffset = BigInt(Math.floor(Math.random() * 10_000_000_000)).toString();
       const startedAt = performance.now();
@@ -593,14 +823,25 @@ export function MiningView({
             setFoundSolution({ nonce: data.nonce, digest: data.digest, challenge: pool.challengeNumber });
             setIsMining(false);
 
-            const canAutoClaim = (useAutoGasKey && Boolean(workerPk)) || continuousMode;
-            if (canAutoClaim) {
-              void submitMinedNonce(data.nonce, pool.address, useAutoGasKey && Boolean(workerPk));
+            if (claimMode === 'manual') {
+              if (useManualVault) {
+                void submitRelayedMiningShare(data.nonce, pool.address, 'manual');
+              } else {
+                shouldKeepMiningRef.current = false;
+                setMiningMessage({
+                  type: 'success',
+                  text: `Valid block found after ${totalHashes.toLocaleString()} hashes! Click "Claim Block Reward" below when you want to claim.`,
+                });
+              }
             } else {
-              setMiningMessage({
-                type: 'success',
-                text: `Valid block found after ${totalHashes.toLocaleString()} hashes! Click Claim Block Reward below.`,
-              });
+              // Auto-Claim mode
+              if (useAutoGasKey && Boolean(workerPk)) {
+                void submitMinedNonce(data.nonce, pool.address, true);
+              } else if (androidRelayerInfo?.relayerEnabled) {
+                void submitRelayedMiningShare(data.nonce, pool.address, 'auto');
+              } else {
+                void submitMinedNonce(data.nonce, pool.address, false);
+              }
             }
           }
         };
@@ -618,7 +859,17 @@ export function MiningView({
         workersRef.current.push(worker);
       }
     },
-    [walletAccount, threadCount, terminateWorkers, useAutoGasKey, workerPk, continuousMode, submitMinedNonce]
+    [
+      walletAccount,
+      claimMode,
+      androidRelayerInfo,
+      threadCount,
+      terminateWorkers,
+      useAutoGasKey,
+      workerPk,
+      submitMinedNonce,
+      submitRelayedMiningShare,
+    ]
   );
 
   useEffect(() => {
@@ -1036,6 +1287,169 @@ async function main() {
 }
 main().catch(console.error);`;
 
+  const resolvedApiBase = apiUrl.replace(/\/+$/, '');
+  const androidKotlinCode = `// HIMEX Smart Chain (Chain ID 810161) - Android Mobile Node Miner (Kotlin)
+// Gradle dependencies:
+// implementation("com.squareup.okhttp3:okhttp:4.12.0")
+// implementation("org.web3j:core:4.10.3")
+// implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+package com.himex.nodeminer
+
+import kotlinx.coroutines.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import org.web3j.crypto.Hash
+import org.web3j.utils.Numeric
+import java.math.BigInteger
+import java.nio.ByteBuffer
+import kotlin.random.Random
+
+class HimexMobileNodeMiner(
+    private val apiBaseUrl: String = "${TATA_CHAIN_CONFIG.explorerUrl}/api/v1",
+    private val beneficiaryAddress: String, // User's 0x wallet address
+    var claimMode: String = "manual"        // "manual" (accumulate & claim later) or "auto" (send each block)
+) {
+    private val http = OkHttpClient()
+    @Volatile var running = false
+
+    fun start(scope: CoroutineScope, threads: Int = 2, onLog: (String) -> Unit) {
+        running = true
+        scope.launch(Dispatchers.Default) {
+            while (running && isActive) {
+                try {
+                    val cfg = fetchConfig()
+                    if (!cfg.optBoolean("ready", false)) {
+                        onLog("Pool paused or waiting for deployment...")
+                        delay(10_000)
+                        continue
+                    }
+
+                    val relayerEnabled = cfg.optBoolean("relayerEnabled", false)
+                    val relayerAddress = cfg.optString("relayerAddress", "")
+                    val hashTargetAddress =
+                        if (claimMode == "manual" && relayerEnabled && relayerAddress.startsWith("0x")) {
+                            relayerAddress
+                        } else {
+                            beneficiaryAddress
+                        }
+
+                    val challengeHex = cfg.getString("challengeNumber")
+                    val target = BigInteger(cfg.getString("miningTarget"))
+                    val epoch = cfg.getString("epochCount")
+                    onLog("Mining Epoch #$epoch (\$claimMode mode) | Reward: \${cfg.optString("currentRewardHmx")} HMX")
+
+                    val winnerNonce = mineParallel(challengeHex, hashTargetAddress, target, threads)
+                    if (winnerNonce != null && running) {
+                        onLog("Found valid PoW nonce=$winnerNonce! Submitting...")
+                        val res = submitSolution(beneficiaryAddress, winnerNonce.toString(), cfg.getString("minerContract"), claimMode)
+                        if (claimMode == "manual" && res.optBoolean("credited", false)) {
+                            onLog("Credited +\${res.optString("rewardHmx")} HMX | Pending Claimable: \${res.optString("pendingRewardHmx")} HMX")
+                        } else {
+                            onLog("Result: \${res.optString("txHash", res.optString("message"))}")
+                        }
+                    }
+                } catch (e: Exception) {
+                    onLog("Error: \${e.message}")
+                    delay(5_000)
+                }
+            }
+        }
+    }
+
+    fun stop() { running = false }
+
+    // Fetch pendingRewardHmx, totalClaimedHmx & walletBalanceHmx for UI display
+    fun fetchMinerStats(): JSONObject {
+        val req = Request.Builder().url("$apiBaseUrl/mining/miner/$beneficiaryAddress").get().build()
+        http.newCall(req).execute().use { res ->
+            return JSONObject(res.body?.string() ?: "{}")
+        }
+    }
+
+    // User manually clicks "Claim Reward" in app (pass null for full pending balance, or e.g. "50.0")
+    fun claimPendingRewards(amountHmx: String? = null): JSONObject {
+        val bodyJson = JSONObject().put("beneficiary", beneficiaryAddress)
+        if (!amountHmx.isNullOrBlank()) bodyJson.put("amountHmx", amountHmx.trim())
+        val req = Request.Builder()
+            .url("$apiBaseUrl/mining/claim")
+            .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { res ->
+            return JSONObject(res.body?.string() ?: "{}")
+        }
+    }
+
+    private suspend fun mineParallel(
+        challengeHex: String,
+        hashAddress: String,
+        target: BigInteger,
+        threads: Int
+    ): BigInteger? = coroutineScope {
+        val challengeBytes = Numeric.hexStringToByteArray(challengeHex) // 32 bytes
+        val addrBytes = Numeric.hexStringToByteArray(hashAddress)        // 20 bytes
+        val result = CompletableDeferred<BigInteger?>()
+
+        val jobs = (0 until threads).map { t ->
+            launch(Dispatchers.Default) {
+                val packed = ByteArray(84)
+                System.arraycopy(challengeBytes, 0, packed, 0, 32)
+                System.arraycopy(addrBytes, 0, packed, 32, 20)
+                var nonce = BigInteger.valueOf(Random.nextLong().and(Long.MAX_VALUE))
+                    .add(BigInteger.valueOf(t.toLong() * 1_000_000_000L))
+
+                while (running && !result.isCompleted) {
+                    val nBytes = nonce.toByteArray()
+                    packed.fill(0, 52, 84)
+                    val copyLen = minOf(nBytes.size, 32)
+                    System.arraycopy(nBytes, nBytes.size - copyLen, packed, 84 - copyLen, copyLen)
+
+                    val digestBytes = Hash.sha3(packed) // Keccak-256
+                    val digestInt = BigInteger(1, digestBytes)
+                    if (digestInt <= target) {
+                        result.complete(nonce)
+                        return@launch
+                    }
+                    nonce = nonce.add(BigInteger.ONE)
+                }
+            }
+        }
+        val found = result.await()
+        jobs.forEach { it.cancel() }
+        found
+    }
+
+    private fun fetchConfig(): JSONObject {
+        val req = Request.Builder().url("$apiBaseUrl/mining/config").get().build()
+        http.newCall(req).execute().use { res ->
+            return JSONObject(res.body?.string() ?: "{}")
+        }
+    }
+
+    private fun submitSolution(
+        beneficiary: String,
+        nonce: String,
+        poolAddress: String,
+        mode: String
+    ): JSONObject {
+        val bodyJson = JSONObject()
+            .put("beneficiary", beneficiary)
+            .put("nonce", nonce)
+            .put("poolAddress", poolAddress)
+            .put("claimMode", mode)
+        val req = Request.Builder()
+            .url("$apiBaseUrl/mining/submit")
+            .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { res ->
+            return JSONObject(res.body?.string() ?: "{}")
+        }
+    }
+}`;
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -1122,7 +1536,7 @@ main().catch(console.error);`;
       )}
 
       {/* Segmented Navigation */}
-      <div className={`grid ${canManagePool ? 'grid-cols-3 max-w-xl' : 'grid-cols-2 max-w-md'} gap-1 p-1 bg-slate-200/70 rounded-lg`}>
+      <div className={`grid ${canManagePool ? 'grid-cols-2 sm:grid-cols-4 max-w-3xl' : 'grid-cols-3 max-w-xl'} gap-1 p-1 bg-slate-200/70 rounded-lg`}>
         <button
           type="button"
           onClick={() => setActiveTab('mine')}
@@ -1145,6 +1559,16 @@ main().catch(console.error);`;
             <span>Deploy &amp; Fund</span>
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setActiveTab('android')}
+          className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+            activeTab === 'android' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Smartphone className="w-3.5 h-3.5" />
+          <span>Android Node App</span>
+        </button>
         <button
           type="button"
           onClick={() => setActiveTab('cli')}
@@ -1347,12 +1771,107 @@ main().catch(console.error);`;
                       </div>
                     </div>
 
+                    {/* Reward Claim Mode + Manual Claim Panel */}
+                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900">Reward Claim Mode</div>
+                          <div className="text-[11px] text-slate-500">
+                            {claimMode === 'manual'
+                              ? androidRelayerInfo?.relayerEnabled
+                                ? 'Accumulate mined HMX rewards and manually claim any amount to your wallet.'
+                                : 'Worker pauses on block found so you manually click Claim Block Reward.'
+                              : 'Automatically sends mined HMX rewards to your wallet as soon as a block is found.'}
+                          </div>
+                        </div>
+                        <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-xs">
+                          <button
+                            type="button"
+                            disabled={isMining}
+                            onClick={() => handleChangeClaimMode('manual')}
+                            className={`px-3 py-1 rounded font-medium transition-colors ${
+                              claimMode === 'manual'
+                                ? 'bg-teal-700 text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            } disabled:opacity-60`}
+                          >
+                            Manual Claim
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isMining}
+                            onClick={() => handleChangeClaimMode('auto')}
+                            className={`px-3 py-1 rounded font-medium transition-colors ${
+                              claimMode === 'auto'
+                                ? 'bg-teal-700 text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            } disabled:opacity-60`}
+                          >
+                            Auto-Claim
+                          </button>
+                        </div>
+                      </div>
+
+                      {walletAccount && androidRelayerInfo?.relayerEnabled && (
+                        <form
+                          onSubmit={handleManualClaimPending}
+                          className="pt-2.5 border-t border-slate-200 space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div>
+                              <span className="text-slate-500">Claimable Pending Reward: </span>
+                              <span className="font-mono font-bold text-teal-700">
+                                {Number(pendingStats?.pendingRewardHmx ?? '0').toLocaleString(undefined, {
+                                  maximumFractionDigits: 4,
+                                })}{' '}
+                                HMX
+                              </span>
+                              <span className="text-[11px] text-slate-400 ml-1.5">
+                                ({pendingStats?.pendingBlocks ?? '0'} mined · Claimed:{' '}
+                                {Number(pendingStats?.totalClaimedHmx ?? '0').toLocaleString(undefined, {
+                                  maximumFractionDigits: 2,
+                                })}{' '}
+                                HMX)
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setClaimAmountInput(pendingStats?.pendingRewardHmx ?? '0')}
+                              className="text-[11px] font-mono font-medium text-teal-700 hover:underline"
+                            >
+                              Set Max
+                            </button>
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.000001"
+                              placeholder={`Claim amount HMX (blank = full ${Number(pendingStats?.pendingRewardHmx ?? '0').toLocaleString(undefined, { maximumFractionDigits: 4 })} HMX)`}
+                              value={claimAmountInput}
+                              onChange={(e) => setClaimAmountInput(e.target.value)}
+                              className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                            />
+                            <button
+                              type="submit"
+                              disabled={claimingPending || BigInt(pendingStats?.pendingRewardWei ?? '0') <= 0n}
+                              className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md whitespace-nowrap"
+                            >
+                              <Flame className="w-3.5 h-3.5" />
+                              <span>{claimingPending ? 'Claiming...' : 'Claim Reward to Wallet'}</span>
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+
                     {/* Auto-Miner Gas Key Panel */}
                     <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                           <Zap className="w-3.5 h-3.5 text-teal-700" />
-                          <span>Zero-Popup Auto-Claim Mode</span>
+                          <span>Self-Custodial Auto-Miner Gas Key</span>
                         </div>
                         {workerAddress ? (
                           <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
@@ -1404,7 +1923,7 @@ main().catch(console.error);`;
                           <Wallet className="w-4 h-4" />
                           <span>Connect Wallet to Start Mining</span>
                         </button>
-                      ) : !useAutoGasKey && !isTataNetwork ? (
+                      ) : !useAutoGasKey && !androidRelayerInfo?.relayerEnabled && !isTataNetwork ? (
                         <button
                           type="button"
                           onClick={() => void onSwitchToTataChain()}
@@ -1434,7 +1953,7 @@ main().catch(console.error);`;
                         </button>
                       )}
 
-                      {foundSolution && !claiming && (
+                      {foundSolution && !claiming && !(claimMode === 'manual' && androidRelayerInfo?.relayerEnabled) && (
                         <button
                           type="button"
                           onClick={() =>
@@ -2043,7 +2562,87 @@ main().catch(console.error);`;
         </div>
       )}
 
-      {/* TAB 3: 24/7 EXTERNAL CLI MINER */}
+      {/* TAB 3: ANDROID MOBILE NODE MINER APP SDK */}
+      {activeTab === 'android' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Android Mobile Node Mining API &amp; SDK</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Use these live endpoints inside your Android Studio (Kotlin / Java / Flutter) app so users can mine real HMX on phones.
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center px-2.5 py-1 text-xs font-medium rounded border ${
+                  androidRelayerInfo?.relayerEnabled
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+              >
+                {androidRelayerInfo?.relayerEnabled
+                  ? 'Zero-Gas Android Relayer Active'
+                  : 'Wallet-Signed Mode (Optional Relayer Available)'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-md bg-slate-50 border border-slate-200 space-y-1">
+                <div className="font-semibold text-slate-800">1. Fetch Mining Task (GET)</div>
+                <div className="font-mono text-[11px] text-teal-800 break-all">{resolvedApiBase}/mining/config</div>
+                <p className="text-slate-500">Returns contract address, challengeNumber, miningTarget, current reward, and relayerAddress.</p>
+              </div>
+              <div className="p-3 rounded-md bg-slate-50 border border-slate-200 space-y-1">
+                <div className="font-semibold text-slate-800">2. Submit Mobile PoW (POST)</div>
+                <div className="font-mono text-[11px] text-teal-800 break-all">{resolvedApiBase}/mining/submit</div>
+                <p className="text-slate-500">Supports <code className="font-mono">claimMode: &quot;manual&quot;</code> (credits pending balance) or <code className="font-mono">&quot;auto&quot;</code> (sends immediately).</p>
+              </div>
+              <div className="p-3 rounded-md bg-slate-50 border border-slate-200 space-y-1">
+                <div className="font-semibold text-slate-800">3. Manual Reward Claim (POST)</div>
+                <div className="font-mono text-[11px] text-teal-800 break-all">{resolvedApiBase}/mining/claim</div>
+                <p className="text-slate-500">Transfers user-selected <code className="font-mono">amountHmx</code> (or full pending balance) on-chain to user&apos;s wallet.</p>
+              </div>
+              <div className="p-3 rounded-md bg-slate-50 border border-slate-200 space-y-1">
+                <div className="font-semibold text-slate-800">4. Miner Stats &amp; Pending (GET)</div>
+                <div className="font-mono text-[11px] text-teal-800 break-all">{resolvedApiBase}/mining/miner/0x...</div>
+                <p className="text-slate-500">Returns walletBalanceHmx, pendingRewardHmx, totalClaimedHmx, and mined blocks count.</p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-md bg-teal-50/70 border border-teal-200 text-xs text-slate-700 space-y-1">
+              <div className="font-semibold text-teal-900">Manual &amp; Zero-Gas Android Onboarding (.env Option)</div>
+              <p>
+                Add <code className="font-mono bg-white px-1 py-0.5 rounded border border-teal-200">MINER_RELAYER_PRIVATE_KEY</code> in your server <code className="font-mono bg-white px-1 py-0.5 rounded border border-teal-200">.env</code> (funded with a small HMX gas reserve) so mobile &amp; web users can accumulate pending rewards with <code className="font-mono bg-white px-1 py-0.5 rounded border border-teal-200">claimMode: &quot;manual&quot;</code> and manually withdraw any HMX amount via <code className="font-mono bg-white px-1 py-0.5 rounded border border-teal-200">/api/v1/mining/claim</code>.
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Kotlin Android Miner Starter (HimexMobileNodeMiner.kt)</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Multi-threaded Coroutine Keccak-256 miner (84-byte packed hash) ready for Android Studio.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyWithFeedback('android_kt', androidKotlinCode)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md"
+              >
+                {copiedKey === 'android_kt' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedKey === 'android_kt' ? 'Copied Kotlin Code' : 'Copy Kotlin Miner'}</span>
+              </button>
+            </div>
+
+            <pre className="p-4 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+              {androidKotlinCode}
+            </pre>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: 24/7 EXTERNAL CLI MINER */}
       {activeTab === 'cli' && (
         <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
