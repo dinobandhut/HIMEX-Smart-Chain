@@ -742,9 +742,14 @@ export function AddressDetailView({
       const tx = await signer.sendTransaction({
         to: recipient.trim(),
         value: parseEther(amountTata.trim()),
+        gasLimit: 21000n,
       });
       setTxStatus(`Broadcasted tx ${tx.hash}. Waiting for confirmation...`);
-      await tx.wait(1);
+      const receipt = await tx.wait(1, 45_000);
+      if (!receipt) {
+        setTxStatus(`Broadcasted tx ${tx.hash}, still pending after 45s (check node block production).`);
+        return;
+      }
       setTxStatus(`Confirmed! Tx Hash: ${tx.hash}`);
       setAmountTata('');
       onRefresh();

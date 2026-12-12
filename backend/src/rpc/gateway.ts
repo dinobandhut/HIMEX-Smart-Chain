@@ -9,8 +9,16 @@ import { rpcRequestDurationSeconds, rpcRequestsTotal } from '../metrics/promethe
 const ALLOWED_RPC_METHODS = new Set<string>([
   'eth_chainId',
   'eth_blockNumber',
+  'eth_syncing',
+  'eth_protocolVersion',
+  'eth_accounts',
+  'eth_blobBaseFee',
   'eth_getBlockByNumber',
   'eth_getBlockByHash',
+  'eth_getBlockTransactionCountByNumber',
+  'eth_getBlockTransactionCountByHash',
+  'eth_getTransactionByBlockNumberAndIndex',
+  'eth_getTransactionByBlockHashAndIndex',
   'eth_getBalance',
   'eth_getTransactionByHash',
   'eth_sendRawTransaction',
@@ -25,6 +33,7 @@ const ALLOWED_RPC_METHODS = new Set<string>([
   'eth_getTransactionCount',
   'eth_getStorageAt',
   'net_version',
+  'net_listening',
   'web3_clientVersion',
   'web3_sha3',
 ]);
@@ -125,7 +134,7 @@ export function createRpcGatewayRouter(): Router {
       symbol: 'HMX',
       chainId: env.CHAIN_ID,
       rpcUrl: 'https://rpchimex.duckdns.org/rpc',
-      explorerUrl: 'https://exploretata.duckdns.org',
+      explorerUrl: 'https://explorerhimex.duckdns.org',
       infoUrl: 'https://himex.duckdns.org',
       message: 'HIMEX Smart Chain JSON-RPC 2.0 gateway active (use HTTP POST for eth_* methods).',
     });

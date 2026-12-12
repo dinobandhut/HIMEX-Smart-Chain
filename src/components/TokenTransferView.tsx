@@ -229,12 +229,12 @@ export function TokenTransferView({
     if (assetType === 'native') {
       if (!balanceTata) return;
       const numeric = Number(balanceTata);
-      if (Number.isNaN(numeric) || numeric <= 0.002) {
+      if (Number.isNaN(numeric) || numeric <= 0.0001) {
         setAmount('0');
         return;
       }
-      // Leave small gas buffer (0.002 HMX)
-      const safeMax = Math.max(0, numeric - 0.002);
+      // Leave small gas buffer (0.0001 HMX)
+      const safeMax = Math.max(0, numeric - 0.0001);
       setAmount(safeMax.toFixed(6).replace(/\.?0+$/, ''));
     } else if (loadedToken) {
       setAmount(loadedToken.balanceFormatted);
@@ -303,7 +303,8 @@ export function TokenTransferView({
 
       if (assetType === 'native') {
         const valueWei = parseEther(amtTrimmed);
-        const balWei = await browserProv.getBalance(walletAccount);
+        const readProv = new JsonRpcProvider(rpcUrl, TATA_CHAIN_CONFIG.chainIdDecimal, { staticNetwork: true });
+        const balWei = await browserProv.getBalance(walletAccount).catch(() => readProv.getBalance(walletAccount));
         if (valueWei > balWei) {
           throw new Error(`Insufficient HMX balance (Available: ${formatEther(balWei)} HMX).`);
         }
@@ -312,13 +313,22 @@ export function TokenTransferView({
         const tx = await signer.sendTransaction({
           to: recipientChecksum,
           value: valueWei,
+          gasLimit: 21000n,
         });
         setTxStatus({
           type: 'info',
-          message: `Transaction submitted (${shortHash(tx.hash)}). Waiting for confirmation...`,
+          message: `Transaction submitted (${shortHash(tx.hash)}). Waiting for block confirmation...`,
           hash: tx.hash,
         });
-        await tx.wait(1);
+        const receipt = await tx.wait(1, 45_000);
+        if (!receipt) {
+          setTxStatus({
+            type: 'error',
+            message: `Transaction submitted (${shortHash(tx.hash)}) but confirmation timed out after 45s. Check that the node is producing new blocks.`,
+            hash: tx.hash,
+          });
+          return;
+        }
         setTxStatus({
           type: 'success',
           message: `Sent ${amtTrimmed} HMX successfully.`,
