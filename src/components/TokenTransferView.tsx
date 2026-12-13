@@ -421,8 +421,7 @@ export function TokenTransferView({
           to: recipientChecksum,
           value: valueWei,
           gasLimit: 21000n,
-          maxFeePerGas: effectiveGasPriceWei,
-          maxPriorityFeePerGas: effectiveGasPriceWei,
+          gasPrice: effectiveGasPriceWei,
         });
         setTxStatus({
           type: 'info',
@@ -452,15 +451,32 @@ export function TokenTransferView({
           );
         }
 
+        const readProv = new JsonRpcProvider(effectiveRpcUrl, TATA_CHAIN_CONFIG.chainIdDecimal, { staticNetwork: true });
+        const feeData = await readProv.getFeeData().catch(() => null);
+        const configuredGasPriceWei = BigInt(gasConfig?.configuredGasPriceWei ?? '1000000000');
+        const upstreamGasPriceWei = feeData?.gasPrice ?? configuredGasPriceWei;
+        const effectiveGasPriceWei =
+          configuredGasPriceWei > upstreamGasPriceWei ? configuredGasPriceWei : upstreamGasPriceWei;
+
         const contract = new Contract(loadedToken.address, ERC20_ABI, signer);
         setTxStatus({ type: 'info', message: `Waiting for ${loadedToken.symbol} transfer signature...` });
-        const tx = await contract.transfer(recipientChecksum, amountUnits);
+        const tx = await contract.transfer(recipientChecksum, amountUnits, {
+          gasPrice: effectiveGasPriceWei,
+        });
         setTxStatus({
           type: 'info',
           message: `Token transfer submitted (${shortHash(tx.hash)}). Waiting for confirmation...`,
           hash: tx.hash,
         });
-        await tx.wait(1);
+        const receipt = await tx.wait(1, 45_000);
+        if (!receipt) {
+          setTxStatus({
+            type: 'error',
+            message: `Token transfer submitted (${shortHash(tx.hash)}) but confirmation timed out after 45s. Check the explorer to see if it confirmed.`,
+            hash: tx.hash,
+          });
+          return;
+        }
         setTxStatus({
           type: 'success',
           message: `Sent ${amtTrimmed} ${loadedToken.symbol} successfully.`,

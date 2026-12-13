@@ -122,21 +122,39 @@ function applyGasFloorToRpcResult(
   payload: unknown,
   minGasPriceWei: bigint
 ): unknown {
-  if (
-    minGasPriceWei <= 0n ||
-    (method !== 'eth_gasPrice' && method !== 'eth_maxPriorityFeePerGas') ||
-    !payload ||
-    typeof payload !== 'object'
-  ) {
+  if (minGasPriceWei <= 0n || !payload || typeof payload !== 'object') {
     return payload;
   }
+
   const obj = payload as { result?: unknown };
-  if (typeof obj.result === 'string' && /^0x[0-9a-fA-F]+$/.test(obj.result)) {
-    const upstreamWei = BigInt(obj.result);
-    if (minGasPriceWei > upstreamWei) {
-      return { ...obj, result: `0x${minGasPriceWei.toString(16)}` };
+  const minHex = `0x${minGasPriceWei.toString(16)}`;
+
+  if (method === 'eth_gasPrice' || method === 'eth_maxPriorityFeePerGas') {
+    if (typeof obj.result === 'string' && /^0x[0-9a-fA-F]+$/.test(obj.result)) {
+      const upstreamWei = BigInt(obj.result);
+      if (minGasPriceWei > upstreamWei) {
+        return { ...obj, result: minHex };
+      }
+    }
+    return payload;
+  }
+
+  if (method === 'eth_feeHistory' && obj.result && typeof obj.result === 'object') {
+    const fh = obj.result as { reward?: unknown };
+    if (Array.isArray(fh.reward)) {
+      const updatedReward = fh.reward.map((blockRewards) => {
+        if (!Array.isArray(blockRewards)) return blockRewards;
+        return blockRewards.map((entry) => {
+          if (typeof entry === 'string' && /^0x[0-9a-fA-F]+$/.test(entry)) {
+            return BigInt(entry) < minGasPriceWei ? minHex : entry;
+          }
+          return entry;
+        });
+      });
+      return { ...obj, result: { ...fh, reward: updatedReward } };
     }
   }
+
   return payload;
 }
 
@@ -201,7 +219,10 @@ export function createRpcGatewayRouter(): Router {
     try {
       const forwardPayload = isBatch ? validatedItems : validatedItems[0];
       const needsGasFloor = validatedItems.some(
-        (item) => item.method === 'eth_gasPrice' || item.method === 'eth_maxPriorityFeePerGas'
+        (item) =>
+          item.method === 'eth_gasPrice' ||
+          item.method === 'eth_maxPriorityFeePerGas' ||
+          item.method === 'eth_feeHistory'
       );
       const [{ status, data }, gasCfg] = await Promise.all([
         gethRawForward(forwardPayload),

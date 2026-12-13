@@ -22,6 +22,7 @@ services:
       - --authrpc.port=8551
       - --authrpc.vhosts=*
       - --authrpc.jwtsecret=/jwtsecret
+      - --rpc.txfeecap=0
     mem_limit: 512m
 
   lighthouse-bn:

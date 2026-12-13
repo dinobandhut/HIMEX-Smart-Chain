@@ -45,6 +45,7 @@ services:
       - --metrics
       - --metrics.addr=0.0.0.0
       - --metrics.port=6060
+      - --rpc.txfeecap=0
     networks:
       - tata-net
     healthcheck:
