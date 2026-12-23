@@ -22,6 +22,37 @@ export const TATA_CHAIN_CONFIG = {
 
 export const HIMEX_CHAIN_CONFIG = TATA_CHAIN_CONFIG;
 
+export type SiteMode = 'explorer' | 'portal' | 'all';
+
+export function getSiteMode(): SiteMode {
+  if (typeof window === 'undefined') return 'all';
+
+  const params = new URLSearchParams(window.location.search);
+  const modeParam = params.get('mode')?.trim().toLowerCase();
+  if (modeParam === 'explorer') return 'explorer';
+  if (modeParam === 'portal' || modeParam === 'app' || modeParam === 'info') return 'portal';
+  if (modeParam === 'all') return 'all';
+
+  const host = window.location.hostname.toLowerCase();
+  if (host === 'explorerhimex.duckdns.org') return 'explorer';
+  if (host === 'himex.duckdns.org') return 'portal';
+  return 'all';
+}
+
+export function buildExplorerUrl(query?: Record<string, string>): string {
+  const base = TATA_CHAIN_CONFIG.explorerUrl.replace(/\/+$/, '');
+  if (!query || Object.keys(query).length === 0) return base;
+  const params = new URLSearchParams(query);
+  return `${base}/?${params.toString()}`;
+}
+
+export function buildPortalUrl(query?: Record<string, string>): string {
+  const base = TATA_CHAIN_CONFIG.infoUrl.replace(/\/+$/, '');
+  if (!query || Object.keys(query).length === 0) return base;
+  const params = new URLSearchParams(query);
+  return `${base}/?${params.toString()}`;
+}
+
 const STORAGE_RPC_KEY = 'tataservice_rpc_url';
 const STORAGE_API_KEY = 'tataservice_api_url';
 const STORAGE_WC_PROJECT_ID_KEY = 'tataservice_wc_project_id';

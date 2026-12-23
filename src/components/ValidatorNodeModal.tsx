@@ -249,8 +249,8 @@ export function ValidatorNodeModal({ onClose }: { onClose: () => void }) {
 
   const quickRunCmd = 'chmod +x join-validator-node.sh && sudo bash join-validator-node.sh';
   const ownerLookupCmd = [
-    'docker exec tata-geth geth attach --exec "admin.nodeInfo.enode" http://127.0.0.1:8545',
-    'curl -s http://127.0.0.1:5052/eth/v1/node/identity | jq -r ".data.enr"',
+    'docker compose exec geth geth attach --exec "admin.nodeInfo.enode" /root/.ethereum/geth.ipc',
+    'curl -s http://127.0.0.1:5052/eth/v1/node/identity | grep -o \'"enr":"[^"]*"\'',
   ].join('\n');
 
   const handleCopy = (target: 'script' | 'run' | 'owner', text: string) => {

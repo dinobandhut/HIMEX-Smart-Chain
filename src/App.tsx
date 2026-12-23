@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Boxes,
   Coins,
+  ExternalLink,
   FileCode2,
   LayoutDashboard,
   ListOrdered,
@@ -15,7 +16,15 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { TATA_CHAIN_CONFIG, getSavedEndpoints, saveEndpoints } from './config/chain';
+import {
+  SiteMode,
+  TATA_CHAIN_CONFIG,
+  buildExplorerUrl,
+  buildPortalUrl,
+  getSavedEndpoints,
+  getSiteMode,
+  saveEndpoints,
+} from './config/chain';
 import { useMetaMask } from './hooks/useMetaMask';
 import {
   AddressDetail,
@@ -55,20 +64,93 @@ type ActiveRoute =
   | { view: 'transfer'; recipient?: string }
   | { view: 'mining' };
 
-function getInitialRoute(): ActiveRoute {
+const EXPLORER_VIEWS = new Set<ActiveRoute['view']>(['overview', 'blocks', 'block', 'transactions', 'tx', 'address']);
+const PORTAL_VIEWS = new Set<ActiveRoute['view']>(['mining', 'transfer', 'tokens', 'contracts', 'validators']);
+
+function isRouteAllowed(view: ActiveRoute['view'], siteMode: SiteMode): boolean {
+  if (siteMode === 'explorer') return EXPLORER_VIEWS.has(view);
+  if (siteMode === 'portal') return PORTAL_VIEWS.has(view);
+  return true;
+}
+
+function getDefaultRoute(siteMode: SiteMode): ActiveRoute {
+  return siteMode === 'portal' ? { view: 'mining' } : { view: 'overview' };
+}
+
+function routeToQuery(nextRoute: ActiveRoute): Record<string, string> {
+  if (nextRoute.view === 'block') return { block: nextRoute.id };
+  if (nextRoute.view === 'tx') return { tx: nextRoute.hash };
+  if (nextRoute.view === 'address') return { address: nextRoute.address };
+  if (nextRoute.view === 'transfer' && nextRoute.recipient) {
+    return { view: 'transfer', to: nextRoute.recipient };
+  }
+  return { view: nextRoute.view };
+}
+
+function getInitialRoute(siteMode: SiteMode): ActiveRoute {
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('miner')) {
-      return { view: 'mining' };
+    const host = window.location.hostname.toLowerCase();
+    const isLiveExplorerHost = host === 'explorerhimex.duckdns.org';
+    const isLivePortalHost = host === 'himex.duckdns.org';
+
+    const blockParam = params.get('block')?.trim();
+    const txParam = params.get('tx')?.trim();
+    const addressParam = params.get('address')?.trim();
+    const viewParam = params.get('view')?.trim().toLowerCase();
+
+    let requested: ActiveRoute | null = null;
+    if (blockParam && /^\d+$/.test(blockParam)) {
+      requested = { view: 'block', id: blockParam };
+    } else if (txParam && /^0x[0-9a-fA-F]{64}$/.test(txParam)) {
+      requested = { view: 'tx', hash: txParam.toLowerCase() };
+    } else if (addressParam && /^0x[0-9a-fA-F]{40}$/.test(addressParam)) {
+      requested = { view: 'address', address: addressParam.toLowerCase() };
+    } else if (params.get('miner')) {
+      requested = { view: 'mining' };
+    } else if (params.get('delegation') || params.get('publicValidator') || params.get('vault300y')) {
+      requested = { view: 'validators' };
+    } else if (viewParam) {
+      if (viewParam === 'transfer') {
+        const toParam = params.get('to')?.trim();
+        requested = toParam && /^0x[0-9a-fA-F]{40}$/.test(toParam)
+          ? { view: 'transfer', recipient: toParam }
+          : { view: 'transfer' };
+      } else if (
+        viewParam === 'overview' ||
+        viewParam === 'blocks' ||
+        viewParam === 'transactions' ||
+        viewParam === 'contracts' ||
+        viewParam === 'tokens' ||
+        viewParam === 'validators' ||
+        viewParam === 'mining'
+      ) {
+        requested = { view: viewParam };
+      }
     }
-    if (params.get('delegation')) {
-      return { view: 'validators' };
+
+    if (requested) {
+      if (isRouteAllowed(requested.view, siteMode)) {
+        return requested;
+      }
+      if (isLiveExplorerHost && PORTAL_VIEWS.has(requested.view)) {
+        const query = Object.fromEntries(params.entries());
+        window.location.replace(buildPortalUrl(query));
+        return { view: 'overview' };
+      }
+      if (isLivePortalHost && EXPLORER_VIEWS.has(requested.view)) {
+        const query = Object.fromEntries(params.entries());
+        window.location.replace(buildExplorerUrl(query));
+        return { view: 'mining' };
+      }
     }
   }
-  return { view: 'overview' };
+  return getDefaultRoute(siteMode);
 }
 
 export default function App() {
+  const siteMode = useMemo(() => getSiteMode(), []);
+  const brandLabel = siteMode === 'portal' ? TATA_CHAIN_CONFIG.chainName : TATA_CHAIN_CONFIG.explorerName;
   const initialEndpoints = useMemo(() => getSavedEndpoints(), []);
   const [rpcUrl, setRpcUrl] = useState(initialEndpoints.rpcUrl);
   const [apiUrl, setApiUrl] = useState(initialEndpoints.apiUrl);
@@ -77,7 +159,7 @@ export default function App() {
   const [draftRpc, setDraftRpc] = useState(initialEndpoints.rpcUrl);
   const [draftApi, setDraftApi] = useState(initialEndpoints.apiUrl);
 
-  const [route, setRoute] = useState<ActiveRoute>(() => getInitialRoute());
+  const [route, setRoute] = useState<ActiveRoute>(() => getInitialRoute(siteMode));
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState<string | null>(null);
 
@@ -132,6 +214,83 @@ export default function App() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (siteMode === 'portal') {
+      document.title = `${TATA_CHAIN_CONFIG.chainName} — Mining, Wallet & Validators (${TATA_CHAIN_CONFIG.nativeCurrency.symbol} | Chain ID ${TATA_CHAIN_CONFIG.chainIdDecimal})`;
+    } else {
+      document.title = `${TATA_CHAIN_CONFIG.explorerName} — ${TATA_CHAIN_CONFIG.chainName} (${TATA_CHAIN_CONFIG.nativeCurrency.symbol} | Chain ID ${TATA_CHAIN_CONFIG.chainIdDecimal})`;
+    }
+  }, [siteMode]);
+
+  const navigateTo = useCallback(
+    (nextRoute: ActiveRoute) => {
+      if (isRouteAllowed(nextRoute.view, siteMode)) {
+        setRoute(nextRoute);
+        return;
+      }
+      if (typeof window === 'undefined') return;
+      const host = window.location.hostname.toLowerCase();
+      const isLiveDomain = host === 'explorerhimex.duckdns.org' || host === 'himex.duckdns.org';
+      const query = routeToQuery(nextRoute);
+      if (isLiveDomain) {
+        const target = EXPLORER_VIEWS.has(nextRoute.view)
+          ? buildExplorerUrl(query)
+          : buildPortalUrl(query);
+        window.location.assign(target);
+        return;
+      }
+      const nextUrl = new URL(window.location.href);
+      nextUrl.search = new URLSearchParams({
+        ...query,
+        mode: EXPLORER_VIEWS.has(nextRoute.view) ? 'explorer' : 'portal',
+      }).toString();
+      window.location.assign(nextUrl.toString());
+    },
+    [siteMode],
+  );
+
+  const desktopNavItems = useMemo(() => {
+    if (siteMode === 'explorer') {
+      return [
+        ['overview', 'Overview'],
+        ['blocks', 'Blocks'],
+        ['transactions', 'Transactions'],
+      ] as const;
+    }
+    if (siteMode === 'portal') {
+      return [
+        ['mining', 'Mine HMX'],
+        ['transfer', 'Send / Receive'],
+        ['tokens', 'Tokens'],
+        ['contracts', 'Contracts'],
+        ['validators', 'Validators'],
+      ] as const;
+    }
+    return [
+      ['overview', 'Overview'],
+      ['blocks', 'Blocks'],
+      ['transactions', 'Transactions'],
+      ['tokens', 'Tokens'],
+      ['contracts', 'Contracts'],
+      ['validators', 'Validators'],
+    ] as const;
+  }, [siteMode]);
+
+  const drawerNavItems = useMemo(() => {
+    const allItems = [
+      ['overview', 'Overview', LayoutDashboard],
+      ['mining', 'Mine HMX', Pickaxe],
+      ['transfer', 'Send / Receive', ArrowLeftRight],
+      ['tokens', 'Tokens / Coins', Coins],
+      ['blocks', 'Blocks', Boxes],
+      ['transactions', 'Transactions', ListOrdered],
+      ['contracts', 'Contracts', FileCode2],
+      ['validators', 'Validators', ShieldCheck],
+    ] as const;
+    return allItems.filter(([key]) => isRouteAllowed(key, siteMode));
+  }, [siteMode]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setSearchError(null);
@@ -139,11 +298,11 @@ export default function App() {
     if (!q) return;
 
     if (/^\d+$/.test(q)) {
-      setRoute({ view: 'block', id: q });
+      navigateTo({ view: 'block', id: q });
     } else if (/^0x[0-9a-fA-F]{40}$/.test(q)) {
-      setRoute({ view: 'address', address: q.toLowerCase() });
+      navigateTo({ view: 'address', address: q.toLowerCase() });
     } else if (/^0x[0-9a-fA-F]{64}$/.test(q)) {
-      setRoute({ view: 'tx', hash: q.toLowerCase() });
+      navigateTo({ view: 'tx', hash: q.toLowerCase() });
     } else {
       setSearchError('Enter a valid block number, 0x address (42 chars), or transaction hash (66 chars).');
     }
@@ -175,7 +334,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setRoute({ view: 'overview' })}
+              onClick={() => navigateTo(getDefaultRoute(siteMode))}
               className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
             >
               <img
@@ -183,26 +342,17 @@ export default function App() {
                 alt={TATA_CHAIN_CONFIG.chainName}
                 className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
               />
-              <span>{TATA_CHAIN_CONFIG.explorerName}</span>
+              <span>{brandLabel}</span>
             </button>
           </div>
 
           {/* Zone 2: Concise single-line nav links on desktop */}
           <nav className="hidden md:flex items-center gap-5 text-sm font-medium text-slate-600">
-            {(
-              [
-                ['overview', 'Overview'],
-                ['blocks', 'Blocks'],
-                ['transactions', 'Transactions'],
-                ['tokens', 'Tokens'],
-                ['contracts', 'Contracts'],
-                ['validators', 'Validators'],
-              ] as const
-            ).map(([key, label]) => (
+            {desktopNavItems.map(([key, label]) => (
               <button
                 key={key}
                 type="button"
-                onClick={() => setRoute({ view: key })}
+                onClick={() => navigateTo({ view: key })}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   route.view === key
                     ? 'border-teal-700 text-slate-900'
@@ -243,7 +393,7 @@ export default function App() {
                   alt={TATA_CHAIN_CONFIG.nativeCurrency.symbol}
                   className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
                 />
-                <span>{TATA_CHAIN_CONFIG.explorerName}</span>
+                <span>{brandLabel}</span>
               </div>
               <button
                 type="button"
@@ -259,25 +409,14 @@ export default function App() {
               {/* Primary Navigation & Tools */}
               <div className="space-y-1">
                 <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Explorer &amp; Tools
+                  {siteMode === 'explorer' ? 'Block Explorer' : siteMode === 'portal' ? 'HIMEX Apps & Tools' : 'Explorer & Tools'}
                 </div>
-                {(
-                  [
-                    ['overview', 'Overview', LayoutDashboard],
-                    ['mining', 'Mine HMX', Pickaxe],
-                    ['transfer', 'Send / Receive', ArrowLeftRight],
-                    ['tokens', 'Tokens / Coins', Coins],
-                    ['blocks', 'Blocks', Boxes],
-                    ['transactions', 'Transactions', ListOrdered],
-                    ['contracts', 'Contracts', FileCode2],
-                    ['validators', 'Validators', ShieldCheck],
-                  ] as const
-                ).map(([key, label, Icon]) => (
+                {drawerNavItems.map(([key, label, Icon]) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => {
-                      setRoute({ view: key });
+                      navigateTo({ view: key });
                       setMenuOpen(false);
                     }}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-md transition-colors text-left ${
@@ -291,6 +430,40 @@ export default function App() {
                   </button>
                 ))}
               </div>
+
+              {siteMode === 'explorer' && (
+                <div className="space-y-1 pt-4 border-t border-slate-200">
+                  <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Ecosystem App
+                  </div>
+                  <a
+                    href={TATA_CHAIN_CONFIG.infoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors"
+                  >
+                    <span>Mining, Wallet &amp; Validators</span>
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                  </a>
+                </div>
+              )}
+
+              {siteMode === 'portal' && (
+                <div className="space-y-1 pt-4 border-t border-slate-200">
+                  <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Block Explorer
+                  </div>
+                  <a
+                    href={TATA_CHAIN_CONFIG.explorerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors"
+                  >
+                    <span>Open Block Explorer</span>
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                  </a>
+                </div>
+              )}
 
               {/* Network & Actions */}
               <div className="space-y-2 pt-4 border-t border-slate-200">
@@ -345,8 +518,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Clean Search Bar Only */}
+      {/* Clean Search Bar Only (Explorer mode & full preview) */}
+      {(siteMode !== 'portal' || wallet.error || showConfig) && (
       <div className="bg-white border-b border-slate-200">
+        {siteMode !== 'portal' && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-2">
           <form onSubmit={handleSearch} className="flex-1 flex items-center gap-2 max-w-3xl">
             <div className="relative flex-1">
@@ -367,12 +542,13 @@ export default function App() {
             </button>
           </form>
         </div>
+        )}
 
-        {searchError && (
+        {siteMode !== 'portal' && searchError && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3 text-xs text-red-700">{searchError}</div>
         )}
         {wallet.error && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3 text-xs text-red-700">{wallet.error}</div>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 text-xs text-red-700">{wallet.error}</div>
         )}
 
         {showConfig && (
@@ -427,10 +603,11 @@ export default function App() {
           </form>
         )}
       </div>
+      )}
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
-        {route.view === 'overview' && (
+        {isRouteAllowed('overview', siteMode) && route.view === 'overview' && (
           <OverviewSection
             stats={stats}
             blocks={blocks}
@@ -438,52 +615,52 @@ export default function App() {
             loading={loading}
             error={nodeError}
             onOpenConfig={() => setShowConfig(true)}
-            onViewAllBlocks={() => setRoute({ view: 'blocks' })}
-            onViewAllTxs={() => setRoute({ view: 'transactions' })}
-            onSelectBlock={(id) => setRoute({ view: 'block', id })}
-            onSelectTx={(hash) => setRoute({ view: 'tx', hash })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onViewAllBlocks={() => navigateTo({ view: 'blocks' })}
+            onViewAllTxs={() => navigateTo({ view: 'transactions' })}
+            onSelectBlock={(id) => navigateTo({ view: 'block', id })}
+            onSelectTx={(hash) => navigateTo({ view: 'tx', hash })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
-        {route.view === 'blocks' && (
+        {isRouteAllowed('blocks', siteMode) && route.view === 'blocks' && (
           <BlocksTableView
             blocks={blocks}
             loading={loading}
-            onSelectBlock={(id) => setRoute({ view: 'block', id })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onSelectBlock={(id) => navigateTo({ view: 'block', id })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
-        {route.view === 'block' && blockDetail && (
+        {isRouteAllowed('block', siteMode) && route.view === 'block' && blockDetail && (
           <BlockDetailView
             detail={blockDetail}
-            onBack={() => setRoute({ view: 'blocks' })}
-            onSelectTx={(hash) => setRoute({ view: 'tx', hash })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onBack={() => navigateTo({ view: 'blocks' })}
+            onSelectTx={(hash) => navigateTo({ view: 'tx', hash })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
-        {route.view === 'transactions' && (
+        {isRouteAllowed('transactions', siteMode) && route.view === 'transactions' && (
           <TransactionsTableView
             transactions={transactions}
             loading={loading}
-            onSelectTx={(hash) => setRoute({ view: 'tx', hash })}
-            onSelectBlock={(num) => setRoute({ view: 'block', id: num })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onSelectTx={(hash) => navigateTo({ view: 'tx', hash })}
+            onSelectBlock={(num) => navigateTo({ view: 'block', id: num })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
-        {route.view === 'tx' && txDetail && (
+        {isRouteAllowed('tx', siteMode) && route.view === 'tx' && txDetail && (
           <TransactionDetailView
             detail={txDetail}
-            onBack={() => setRoute({ view: 'transactions' })}
-            onSelectBlock={(id) => setRoute({ view: 'block', id })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onBack={() => navigateTo({ view: 'transactions' })}
+            onSelectBlock={(id) => navigateTo({ view: 'block', id })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
-        {route.view === 'address' && addressDetail && (
+        {isRouteAllowed('address', siteMode) && route.view === 'address' && addressDetail && (
           <AddressDetailView
             client={client}
             detail={addressDetail}
@@ -492,14 +669,14 @@ export default function App() {
             isReadOnly={wallet.isReadOnly}
             isTataNetwork={wallet.isTataNetwork}
             onOpenWalletModal={() => wallet.openModal()}
-            onSelectTx={(hash) => setRoute({ view: 'tx', hash })}
-            onSelectBlock={(num) => setRoute({ view: 'block', id: num })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onSelectTx={(hash) => navigateTo({ view: 'tx', hash })}
+            onSelectBlock={(num) => navigateTo({ view: 'block', id: num })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
             onRefresh={() => void loadData()}
           />
         )}
 
-        {route.view === 'contracts' && (
+        {isRouteAllowed('contracts', siteMode) && route.view === 'contracts' && (
           <ContractsView
             client={client}
             contracts={contracts}
@@ -508,12 +685,12 @@ export default function App() {
             activeProvider={wallet.activeProvider}
             isReadOnly={wallet.isReadOnly}
             onOpenWalletModal={() => wallet.openModal()}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
             onVerified={() => void loadData()}
           />
         )}
 
-        {route.view === 'validators' && (
+        {isRouteAllowed('validators', siteMode) && route.view === 'validators' && (
           <ValidatorsView
             validators={validators}
             apiUrl={apiUrl}
@@ -528,7 +705,7 @@ export default function App() {
           />
         )}
 
-        {route.view === 'transfer' && (
+        {isRouteAllowed('transfer', siteMode) && route.view === 'transfer' && (
           <TokenTransferView
             client={client}
             rpcUrl={rpcUrl}
@@ -541,12 +718,12 @@ export default function App() {
             onOpenWalletModal={() => wallet.openModal()}
             onSwitchToTataChain={wallet.addOrSwitchTataChain}
             onRefreshWallet={() => wallet.refreshWalletInfo()}
-            onSelectTx={(hash) => setRoute({ view: 'tx', hash })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onSelectTx={(hash) => navigateTo({ view: 'tx', hash })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
-        {route.view === 'mining' && (
+        {isRouteAllowed('mining', siteMode) && route.view === 'mining' && (
           <MiningView
             apiUrl={apiUrl}
             rpcUrl={rpcUrl}
@@ -558,18 +735,18 @@ export default function App() {
             onOpenWalletModal={() => wallet.openModal()}
             onSwitchToTataChain={wallet.addOrSwitchTataChain}
             onRefreshWallet={() => wallet.refreshWalletInfo()}
-            onSelectTx={(hash) => setRoute({ view: 'tx', hash })}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onSelectTx={(hash) => navigateTo({ view: 'tx', hash })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
-        {route.view === 'tokens' && (
+        {isRouteAllowed('tokens', siteMode) && route.view === 'tokens' && (
           <TokensView
             apiUrl={apiUrl}
             rpcUrl={rpcUrl}
             walletAccount={wallet.account}
             onOpenWalletModal={() => wallet.openModal()}
-            onSelectAddress={(addr) => setRoute({ view: 'address', address: addr })}
+            onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
           />
         )}
 
@@ -641,8 +818,8 @@ export default function App() {
         onConnectWalletConnect={wallet.connectWalletConnect}
         onAddOrSwitchChain={wallet.addOrSwitchTataChain}
         onDisconnect={wallet.disconnect}
-        onViewAddress={(addr) => setRoute({ view: 'address', address: addr })}
-        onOpenTransfer={() => setRoute({ view: 'transfer' })}
+        onViewAddress={(addr) => navigateTo({ view: 'address', address: addr })}
+        onOpenTransfer={() => navigateTo({ view: 'transfer' })}
         onUpdateWcProjectId={wallet.updateWcProjectId}
       />
     </div>
