@@ -1,0 +1,769 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BrowserProvider,
+  Contract,
+  ContractFactory,
+  InterfaceAbi,
+  JsonRpcProvider,
+  formatEther,
+  isAddress,
+  parseEther,
+} from 'ethers';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Lock,
+  Network,
+  RefreshCw,
+  Rocket,
+  Send,
+  Share2,
+  Unlock,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import {
+  DEFAULT_DELEGATION_ADDRESS,
+  DEFAULT_MINER_ADDRESS,
+  EMISSION_50Y_CONFIG,
+  TATA_CHAIN_CONFIG,
+  getSavedEmissionVault50YAddress,
+  saveEmissionVault50YAddress,
+} from '../config/chain';
+import {
+  HIMEX_EMISSION_VAULT_50Y_ABI,
+  HIMEX_EMISSION_VAULT_50Y_BYTECODE,
+} from '../contracts/himexEmissionVault50YArtifact';
+import { EthereumProvider } from '../hooks/useMetaMask';
+import { shortHash } from './Formatters';
+
+interface PoolSnapshot {
+  target: string;
+  fundedWei: bigint;
+  releasedWei: bigint;
+  vestedWei: bigint;
+  releasableWei: bigint;
+  remainingLockedWei: bigint;
+  remainingCapWei: bigint;
+  startTime: number;
+  unlockEndTime: number;
+  era: number;
+  currentEraBlockRewardWei: bigint;
+  nextHalvingTime: number;
+}
+
+const POOL_VALIDATOR = 0;
+const POOL_MINING = 1;
+
+function formatHmx(wei: bigint, maxDecimals = 2): string {
+  const num = Number(formatEther(wei));
+  if (!Number.isFinite(num)) return formatEther(wei);
+  return num.toLocaleString('en-US', { maximumFractionDigits: maxDecimals });
+}
+
+function pctOfCap(wei: bigint): string {
+  const cap = BigInt(EMISSION_50Y_CONFIG.poolCapHmx) * 10n ** 18n;
+  if (cap === 0n) return '0.00';
+  const bps = (wei * 10000n) / cap;
+  return (Number(bps) / 100).toFixed(2);
+}
+
+interface EraRow {
+  era: number;
+  yearsLabel: string;
+  budgetHmx: number;
+  yearlyHmx: number;
+  dailyHmx: number;
+  blockRewardHmx: number;
+}
+
+const ERA_SCHEDULE: EraRow[] = Array.from({ length: EMISSION_50Y_CONFIG.totalEras }, (_, era) => {
+  const weight = 2 ** (EMISSION_50Y_CONFIG.totalEras - 1 - era);
+  const budgetHmx = (EMISSION_50Y_CONFIG.poolCapHmx * weight) / EMISSION_50Y_CONFIG.geometricDenominator;
+  const yearlyHmx = budgetHmx / EMISSION_50Y_CONFIG.halvingYears;
+  const dailyHmx = yearlyHmx / 365;
+  const blockRewardHmx = budgetHmx / EMISSION_50Y_CONFIG.halvingIntervalBlocks;
+  return {
+    era,
+    yearsLabel: `Y${era * 5 + 1}–${(era + 1) * 5}`,
+    budgetHmx,
+    yearlyHmx,
+    dailyHmx,
+    blockRewardHmx,
+  };
+});
+
+export function EmissionVault50YCard({
+  rpcUrl,
+  delegationTargetAddr,
+  walletAccount,
+  activeProvider,
+  isReadOnly,
+  isTataNetwork,
+  isChainOwner,
+  activeValidatorCount,
+  getEffectiveGasPriceWei,
+  onOpenWalletModal,
+  onSwitchToTataChain,
+  onRefreshWallet,
+}: {
+  rpcUrl: string;
+  delegationTargetAddr: string;
+  walletAccount: string | null;
+  activeProvider: EthereumProvider | null;
+  isReadOnly: boolean;
+  isTataNetwork: boolean;
+  isChainOwner: boolean;
+  activeValidatorCount: number;
+  getEffectiveGasPriceWei: () => Promise<bigint>;
+  onOpenWalletModal: () => void;
+  onSwitchToTataChain: () => Promise<void>;
+  onRefreshWallet: () => Promise<void>;
+}) {
+  const [vaultAddr, setVaultAddr] = useState<string>(() => getSavedEmissionVault50YAddress());
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'addr' | 'link' | null>(null);
+  const [showSchedule, setShowSchedule] = useState(false);
+
+  const [validatorTargetInput, setValidatorTargetInput] = useState<string>(
+    isAddress(delegationTargetAddr) ? delegationTargetAddr : DEFAULT_DELEGATION_ADDRESS
+  );
+  const [miningTargetInput, setMiningTargetInput] = useState<string>(DEFAULT_MINER_ADDRESS);
+  const [fundValidatorAmount, setFundValidatorAmount] = useState<string>('4000000000');
+  const [fundMiningAmount, setFundMiningAmount] = useState<string>('4000000000');
+
+  const [simValidators, setSimValidators] = useState<string>(String(Math.max(4, activeValidatorCount || 4)));
+  const [simMiners, setSimMiners] = useState<string>('100');
+
+  const [validatorPool, setValidatorPool] = useState<PoolSnapshot | null>(null);
+  const [miningPool, setMiningPool] = useState<PoolSnapshot | null>(null);
+  const [vaultOwner, setVaultOwner] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isAddress(delegationTargetAddr)) {
+      setValidatorTargetInput(delegationTargetAddr);
+    }
+  }, [delegationTargetAddr]);
+
+  const loadVaultStatus = useCallback(
+    async (overrideAddr?: string) => {
+      const target = (overrideAddr ?? vaultAddr).trim();
+      if (!target || !isAddress(target)) {
+        setValidatorPool(null);
+        setMiningPool(null);
+        setVaultOwner(null);
+        return;
+      }
+      setLoading(true);
+      try {
+        const provider = new JsonRpcProvider(rpcUrl);
+        const code = await provider.getCode(target);
+        if (!code || code === '0x') {
+          setValidatorPool(null);
+          setMiningPool(null);
+          setVaultOwner(null);
+          setMsg({ type: 'error', text: `No contract deployed at ${target} on this RPC.` });
+          return;
+        }
+        const vault = new Contract(target, HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi, provider);
+        const [ownerAddr, vRes, mRes] = await Promise.all([
+          vault.owner(),
+          vault.getPoolStatus(POOL_VALIDATOR),
+          vault.getPoolStatus(POOL_MINING),
+        ]);
+        const parsePool = (r: {
+          target: string;
+          fundedWei: bigint;
+          releasedWei: bigint;
+          vestedWei: bigint;
+          releasableWei: bigint;
+          remainingLockedWei: bigint;
+          remainingCapWei: bigint;
+          startTime: bigint;
+          unlockEndTime: bigint;
+          era: bigint;
+          currentEraBlockRewardWei: bigint;
+          nextHalvingTime: bigint;
+        }): PoolSnapshot => ({
+          target: r.target,
+          fundedWei: r.fundedWei,
+          releasedWei: r.releasedWei,
+          vestedWei: r.vestedWei,
+          releasableWei: r.releasableWei,
+          remainingLockedWei: r.remainingLockedWei,
+          remainingCapWei: r.remainingCapWei,
+          startTime: Number(r.startTime),
+          unlockEndTime: Number(r.unlockEndTime),
+          era: Number(r.era),
+          currentEraBlockRewardWei: r.currentEraBlockRewardWei,
+          nextHalvingTime: Number(r.nextHalvingTime),
+        });
+        setVaultOwner(ownerAddr);
+        setValidatorPool(parsePool(vRes));
+        setMiningPool(parsePool(mRes));
+        saveEmissionVault50YAddress(target);
+      } catch (err: unknown) {
+        const e = err as { shortMessage?: string; message?: string };
+        setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Failed to read 50-year vault status.' });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [rpcUrl, vaultAddr]
+  );
+
+  useEffect(() => {
+    if (vaultAddr && isAddress(vaultAddr)) {
+      void loadVaultStatus(vaultAddr);
+    }
+  }, [vaultAddr, loadVaultStatus]);
+
+  const ensureSigner = async () => {
+    if (!walletAccount || !activeProvider || isReadOnly) {
+      onOpenWalletModal();
+      throw new Error('Connect a wallet to send this transaction.');
+    }
+    if (!isTataNetwork) {
+      await onSwitchToTataChain();
+      throw new Error('Switched to HIMEX Smart Chain (810161). Please click again.');
+    }
+    const browserProvider = new BrowserProvider(activeProvider);
+    return browserProvider.getSigner();
+  };
+
+  const handleDeployVault = async () => {
+    setMsg(null);
+    if (!isAddress(validatorTargetInput.trim()) || !isAddress(miningTargetInput.trim())) {
+      setMsg({ type: 'error', text: 'Enter valid Validator Delegation and PoW Miner contract addresses.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const signer = await ensureSigner();
+      const gasPrice = await getEffectiveGasPriceWei();
+      const factory = new ContractFactory(
+        HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi,
+        HIMEX_EMISSION_VAULT_50Y_BYTECODE,
+        signer
+      );
+      setMsg({ type: 'info', text: 'Confirm HimexEmissionVault50Y deployment in your wallet...' });
+      const contract = await factory.deploy(
+        TATA_CHAIN_CONFIG.ownerAddress,
+        validatorTargetInput.trim(),
+        miningTargetInput.trim(),
+        { gasPrice }
+      );
+      await contract.waitForDeployment();
+      const deployed = await contract.getAddress();
+      setVaultAddr(deployed);
+      saveEmissionVault50YAddress(deployed);
+      setMsg({
+        type: 'success',
+        text: `50-Year Halving Vault deployed at ${deployed}. Ready to lock up to 4B HMX per pool.`,
+      });
+      await loadVaultStatus(deployed);
+      await onRefreshWallet();
+    } catch (err: unknown) {
+      const e = err as { shortMessage?: string; message?: string };
+      setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Vault deployment failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFundPool = async (pool: 0 | 1) => {
+    setMsg(null);
+    if (!isAddress(vaultAddr.trim())) {
+      setMsg({ type: 'error', text: 'Deploy or load a 50-Year Vault contract address first.' });
+      return;
+    }
+    const rawAmount = (pool === POOL_VALIDATOR ? fundValidatorAmount : fundMiningAmount).trim();
+    let valueWei: bigint;
+    try {
+      valueWei = parseEther(rawAmount);
+      if (valueWei <= 0n) throw new Error('Must be greater than 0');
+    } catch {
+      setMsg({ type: 'error', text: 'Enter a valid HMX amount to lock.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const signer = await ensureSigner();
+      const gasPrice = await getEffectiveGasPriceWei();
+      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi, signer);
+      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (4B)';
+      setMsg({ type: 'info', text: `Confirm locking ${rawAmount} HMX into ${poolLabel}...` });
+      const tx =
+        pool === POOL_VALIDATOR
+          ? await vault.fundValidatorPool({ value: valueWei, gasPrice })
+          : await vault.fundMiningPool({ value: valueWei, gasPrice });
+      await tx.wait();
+      setMsg({
+        type: 'success',
+        text: `Locked ${Number(rawAmount).toLocaleString('en-US')} HMX into ${poolLabel} (tx: ${shortHash(tx.hash, 8, 6)}).`,
+      });
+      await loadVaultStatus(vaultAddr.trim());
+      await onRefreshWallet();
+    } catch (err: unknown) {
+      const e = err as { shortMessage?: string; message?: string };
+      setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Funding transaction failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReleaseAll = async () => {
+    setMsg(null);
+    if (!isAddress(vaultAddr.trim())) return;
+    setBusy(true);
+    try {
+      const signer = await ensureSigner();
+      const gasPrice = await getEffectiveGasPriceWei();
+      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi, signer);
+      setMsg({ type: 'info', text: 'Confirm releasing currently vested HMX to reward pools...' });
+      const tx = await vault.releaseAll({ gasPrice });
+      await tx.wait();
+      setMsg({
+        type: 'success',
+        text: `Released vested HMX to bound Validator & Mining contracts (tx: ${shortHash(tx.hash, 8, 6)}).`,
+      });
+      await loadVaultStatus(vaultAddr.trim());
+      await onRefreshWallet();
+    } catch (err: unknown) {
+      const e = err as { shortMessage?: string; message?: string };
+      setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Nothing releasable yet or tx failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const simScaling = useMemo(() => {
+    const valCount = Math.max(1, Number(simValidators) || 1);
+    const minCount = Math.max(1, Number(simMiners) || 1);
+    const vEra = Math.min(9, validatorPool?.era ?? 0);
+    const mEra = Math.min(9, miningPool?.era ?? 0);
+    const vRow = ERA_SCHEDULE[vEra];
+    const mRow = ERA_SCHEDULE[mEra];
+    return {
+      valCount,
+      minCount,
+      valEra: vEra,
+      minEra: mEra,
+      perValBlock: vRow.blockRewardHmx / valCount,
+      perValDay: vRow.dailyHmx / valCount,
+      perMinBlock: mRow.blockRewardHmx / minCount,
+      perMinDay: mRow.dailyHmx / minCount,
+    };
+  }, [simValidators, simMiners, validatorPool?.era, miningPool?.era]);
+
+  const renderPoolCard = (
+    title: string,
+    poolId: 0 | 1,
+    snapshot: PoolSnapshot | null,
+    amountValue: string,
+    setAmountValue: (v: string) => void
+  ) => {
+    const pct = snapshot ? pctOfCap(snapshot.fundedWei) : '0.00';
+    const displayEra = snapshot ? Math.min(9, snapshot.era) : 0;
+    const eraRow = ERA_SCHEDULE[displayEra];
+    return (
+      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-semibold text-slate-900">{title}</div>
+            <div className="text-[11px] text-slate-500">
+              4B Cap · Era #{displayEra} ({eraRow.yearsLabel}) ·{' '}
+              <span className="font-mono font-medium text-slate-700">
+                {eraRow.blockRewardHmx.toFixed(4)} HMX / 12s block
+              </span>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono font-semibold text-teal-800">{pct}% Funded</span>
+        </div>
+
+        <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div className="h-full bg-teal-600 transition-all" style={{ width: `${Math.min(100, Number(pct))}%` }} />
+        </div>
+
+        {snapshot ? (
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div>
+              <span className="text-slate-500 block">Funded</span>
+              <span className="font-mono font-semibold text-slate-900">{formatHmx(snapshot.fundedWei)} HMX</span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Locked</span>
+              <span className="font-mono font-semibold text-slate-900">
+                {formatHmx(snapshot.remainingLockedWei)} HMX
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Released</span>
+              <span className="font-mono font-semibold text-emerald-700">{formatHmx(snapshot.releasedWei)} HMX</span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Releasable Now</span>
+              <span className="font-mono font-semibold text-teal-700">{formatHmx(snapshot.releasableWei)} HMX</span>
+            </div>
+            <div className="col-span-2 text-slate-500 font-mono truncate">Target: {snapshot.target}</div>
+            {snapshot.nextHalvingTime > 0 && (
+              <div className="col-span-2 text-slate-500">
+                Next 1/2 Halving: {new Date(snapshot.nextHalvingTime * 1000).toLocaleDateString()}
+                {snapshot.unlockEndTime > 0 &&
+                  ` · 50Y End: ${new Date(snapshot.unlockEndTime * 1000).toLocaleDateString()}`}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="text-[11px] text-slate-500">
+            Daily Pool Budget (Era #{displayEra}):{' '}
+            <span className="font-mono font-medium text-slate-700">
+              {eraRow.dailyHmx.toLocaleString('en-US', { maximumFractionDigits: 0 })} HMX/day
+            </span>{' '}
+            — Deploy or load vault to view live balances.
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-end gap-2 pt-2 border-t border-slate-200">
+          <div className="flex-1 min-w-[140px]">
+            <label className="block text-[11px] font-medium text-slate-700 mb-1">Amount to Lock (HMX)</label>
+            <input
+              type="number"
+              min="1"
+              step="any"
+              value={amountValue}
+              onChange={(e) => setAmountValue(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={busy || !vaultOwner}
+            onClick={() => void handleFundPool(poolId)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded whitespace-nowrap"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Lock HMX</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const totalReleasable = (validatorPool?.releasableWei ?? 0n) + (miningPool?.releasableWei ?? 0n);
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <div className="p-2 rounded-lg bg-slate-900 text-white shrink-0">
+            <Lock className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              50-Year Emission Vault (12s Block · 5Y Halving · 4B + 4B)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Fixed 4B HMX for PoS Validators + 4B HMX for PoW Mining over 50 years (131.4M blocks @ 12s). Reward
+              halves by 1/2 every 5 years (13.14M blocks) regardless of how many validators or miners join.
+            </p>
+          </div>
+        </div>
+        {vaultOwner && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadVaultStatus()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        )}
+      </div>
+
+      {/* Vault Address Load Row */}
+      <div className="flex flex-wrap gap-3 items-end">
+        <div className="flex-1 min-w-[240px]">
+          <label className="block text-xs font-medium text-slate-700 mb-1">
+            HimexEmissionVault50Y Contract Address
+          </label>
+          <input
+            type="text"
+            value={vaultAddr}
+            onChange={(e) => setVaultAddr(e.target.value)}
+            placeholder="0x... (Deploy below once or paste deployed vault address)"
+            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!vaultAddr.trim() || loading}
+            onClick={() => {
+              setMsg(null);
+              void loadVaultStatus(vaultAddr);
+            }}
+            className="px-4 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md"
+          >
+            Load Vault
+          </button>
+          {vaultAddr && isAddress(vaultAddr) && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(vaultAddr);
+                  setCopiedKey('addr');
+                  setTimeout(() => setCopiedKey(null), 2000);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md whitespace-nowrap"
+              >
+                {copiedKey === 'addr' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-700" />
+                    <span className="text-emerald-700">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const shareUrl = `${window.location.origin}/?vault50y=${vaultAddr}`;
+                  void navigator.clipboard?.writeText(shareUrl);
+                  setCopiedKey('link');
+                  setTimeout(() => setCopiedKey(null), 2000);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md whitespace-nowrap"
+              >
+                {copiedKey === 'link' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-700" />
+                    <span className="text-emerald-700">Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share Link</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Deploy New Vault */}
+      {(isChainOwner || !vaultOwner) && (
+        <div className="pt-3 border-t border-slate-100 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Validator Target (HimexValidatorDelegation)
+              </label>
+              <input
+                type="text"
+                value={validatorTargetInput}
+                onChange={(e) => setValidatorTargetInput(e.target.value)}
+                className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Mining Target (HimexPoWMiner)
+              </label>
+              <input
+                type="text"
+                value={miningTargetInput}
+                onChange={(e) => setMiningTargetInput(e.target.value)}
+                className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500">
+              Outside Vault: 2B HMX (20% Treasury) · No early owner withdraw · Permissionless release()
+            </span>
+            {!walletAccount ? (
+              <button
+                type="button"
+                onClick={onOpenWalletModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md"
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                <span>Connect Wallet</span>
+              </button>
+            ) : !isTataNetwork ? (
+              <button
+                type="button"
+                onClick={() => void onSwitchToTataChain()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-md"
+              >
+                <Network className="w-3.5 h-3.5" />
+                <span>Switch to Chain 810161</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDeployVault()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
+              >
+                <Rocket className="w-3.5 h-3.5" />
+                <span>{busy ? 'Deploying...' : 'Deploy 50-Year Vault'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Two Pool Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {renderPoolCard(
+          'PoS Validator Pool (4B HMX)',
+          POOL_VALIDATOR,
+          validatorPool,
+          fundValidatorAmount,
+          setFundValidatorAmount
+        )}
+        {renderPoolCard(
+          'PoW Mining Pool (4B HMX)',
+          POOL_MINING,
+          miningPool,
+          fundMiningAmount,
+          setFundMiningAmount
+        )}
+      </div>
+
+      {/* Dynamic Growth Simulator (Validators & Miners Scaling) */}
+      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+          <Users className="w-3.5 h-3.5 text-teal-700" />
+          <span>Future Growth Scaling (Fixed 50Y Supply — Shared Dynamically)</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-medium text-slate-600">
+              Active Validators (Now or Future)
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="1000000"
+              value={simValidators}
+              onChange={(e) => setSimValidators(e.target.value)}
+              className="w-full px-2.5 py-1.5 font-mono bg-white border border-slate-300 rounded"
+            />
+            <div className="text-[11px] text-slate-600 font-mono">
+              Era #{simScaling.valEra}: {simScaling.perValBlock.toFixed(4)} HMX/block ·{' '}
+              {simScaling.perValDay.toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX/day each
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-medium text-slate-600">
+              Active Miners (Now or Future)
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="10000000"
+              value={simMiners}
+              onChange={(e) => setSimMiners(e.target.value)}
+              className="w-full px-2.5 py-1.5 font-mono bg-white border border-slate-300 rounded"
+            />
+            <div className="text-[11px] text-slate-600 font-mono">
+              Era #{simScaling.minEra}: {simScaling.perMinBlock.toFixed(4)} HMX/block ·{' '}
+              {simScaling.perMinDay.toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX/day avg share
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible 10-Era Halving Table */}
+      <div className="border border-slate-200 rounded-lg overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowSchedule((prev) => !prev)}
+          className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100"
+        >
+          <span>50-Year 5-Year-Halving Schedule (Per 4B Pool · 10 Eras)</span>
+          {showSchedule ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        </button>
+        {showSchedule && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-100 text-slate-600">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Era</th>
+                  <th className="px-3 py-2 font-medium">Years</th>
+                  <th className="px-3 py-2 font-medium text-right">5Y Budget (HMX)</th>
+                  <th className="px-3 py-2 font-medium text-right">Daily Pool (HMX)</th>
+                  <th className="px-3 py-2 font-medium text-right">Per 12s Block</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {ERA_SCHEDULE.map((row) => (
+                  <tr key={row.era} className="hover:bg-slate-50">
+                    <td className="px-3 py-1.5 text-slate-600">#{row.era}</td>
+                    <td className="px-3 py-1.5 text-slate-800">{row.yearsLabel}</td>
+                    <td className="px-3 py-1.5 text-right text-slate-900">
+                      {row.budgetHmx.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                    </td>
+                    <td className="px-3 py-1.5 text-right text-slate-700">
+                      {row.dailyHmx.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-semibold text-teal-700">
+                      {row.blockRewardHmx.toFixed(4)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Permissionless Release */}
+      {vaultOwner && (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
+          <div className="text-slate-600">
+            Total vested &amp; ready to send:{' '}
+            <span className="font-mono font-semibold text-teal-800">{formatHmx(totalReleasable, 4)} HMX</span>
+          </div>
+          <button
+            type="button"
+            disabled={busy || totalReleasable === 0n}
+            onClick={() => void handleReleaseAll()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
+          >
+            <Unlock className="w-3.5 h-3.5" />
+            <span>Release Vested HMX</span>
+          </button>
+        </div>
+      )}
+
+      {msg && (
+        <div
+          className={`p-3 rounded-md border text-xs break-all ${
+            msg.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : msg.type === 'error'
+                ? 'bg-red-50 border-red-200 text-red-700'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+          }`}
+        >
+          {msg.text}
+        </div>
+      )}
+    </div>
+  );
+}

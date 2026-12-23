@@ -112,6 +112,33 @@ test('Security Hardening Suite — RPC Gateway & Admin Auth', async (t) => {
     assert.match(body.error?.message ?? '', /range exceeds max/i);
   });
 
+  await t.test('rejects earliest-to-latest eth_getLogs queries and oversized eth_call calldata', async () => {
+    const earliestRes = await fetch(`${baseUrl}/rpc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 41,
+        method: 'eth_getLogs',
+        params: [{ fromBlock: 'earliest', toBlock: 'latest' }],
+      }),
+    });
+    assert.equal(earliestRes.status, 400);
+
+    const hugeCalldata = `0x${'ab'.repeat(135_000)}`;
+    const callRes = await fetch(`${baseUrl}/rpc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 42,
+        method: 'eth_call',
+        params: [{ to: '0x0000000000000000000000000000000000000001', data: hugeCalldata }, 'latest'],
+      }),
+    });
+    assert.equal(callRes.status, 400);
+  });
+
   await t.test('rejects unauthenticated and forged JWT requests to admin endpoints', async () => {
     const unauth = await fetch(`${baseUrl}/api/v1/admin/health`);
     assert.equal(unauth.status, 401);

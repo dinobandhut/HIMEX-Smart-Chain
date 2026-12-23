@@ -362,7 +362,7 @@ export function TokensView({
                 {!loadingOwnerTokens && ownerTokens.length === 0 && (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-sm text-slate-500">
-                      No custom ERC-20 coins created on-chain yet. Native coin HMX (1,000,000,000 HMX) is active at genesis.
+                      No custom ERC-20 coins created on-chain yet. Native coin HMX ({TATA_CHAIN_CONFIG.totalSupply} HMX) is active at genesis.
                     </td>
                   </tr>
                 )}

@@ -93,6 +93,18 @@ function validateRpcPayload(reqItem: z.infer<typeof JsonRpcRequestSchema>): stri
     }
   }
 
+  // Limit calldata payload size on eth_call / eth_estimateGas to protect node memory/CPU
+  if (method === 'eth_call' || method === 'eth_estimateGas') {
+    const callObj = params[0];
+    if (callObj && typeof callObj === 'object' && !Array.isArray(callObj)) {
+      const c = callObj as Record<string, unknown>;
+      const dataHex = typeof c.data === 'string' ? c.data : typeof c.input === 'string' ? c.input : '';
+      if (dataHex.length > 262_146) {
+        return `${method} calldata payload exceeds 128 KB limit`;
+      }
+    }
+  }
+
   // Enforce bounded eth_getLogs queries to prevent node memory DoS
   if (method === 'eth_getLogs') {
     const filter = params[0];
@@ -103,6 +115,12 @@ function validateRpcPayload(reqItem: z.infer<typeof JsonRpcRequestSchema>): stri
     if (!f.blockHash) {
       const fromTag = parseBlockTag(f.fromBlock ?? 'latest');
       const toTag = parseBlockTag(f.toBlock ?? 'latest');
+      if (fromTag === null || toTag === null) {
+        return 'Invalid eth_getLogs block tag';
+      }
+      if (fromTag === 'earliest' && toTag !== 'earliest') {
+        return `eth_getLogs fromBlock "earliest" requires an explicit range <= ${env.RPC_MAX_LOG_RANGE} blocks`;
+      }
       if (typeof fromTag === 'bigint' && typeof toTag === 'bigint') {
         if (toTag < fromTag) {
           return 'eth_getLogs toBlock must be >= fromBlock';

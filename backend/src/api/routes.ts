@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { Interface, formatUnits, getAddress, verifyMessage } from 'ethers';
 import { z } from 'zod';
 import { env } from '../config/env';
@@ -378,7 +379,15 @@ export function createExplorerRouter(): Router {
     res.json({ contract: result.rows[0] });
   });
 
-  router.post('/contracts/verify', async (req: Request, res: Response) => {
+  const verifyLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many contract verification requests; please wait a minute.' },
+  });
+
+  router.post('/contracts/verify', verifyLimiter, async (req: Request, res: Response) => {
     const parsed = VerifyContractSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid verification payload', details: parsed.error.flatten() });
@@ -479,7 +488,7 @@ export function createExplorerRouter(): Router {
     res.json({ token });
   });
 
-  // Public auto-discovery of the official owner-deployed TataValidatorDelegation contract
+  // Public auto-discovery of the official owner-deployed HimexValidatorDelegation contract
   router.get('/delegation-vault', async (_req: Request, res: Response) => {
     const ownerLower = env.OWNER_ADDRESS.toLowerCase();
     const deployedRes = await query<{ contract_address: string }>(
@@ -522,7 +531,59 @@ export function createExplorerRouter(): Router {
             return;
           }
         } catch {
-          // Not a TataValidatorDelegation contract; check next candidate
+          // Not a HimexValidatorDelegation contract; check next candidate
+        }
+      }
+    }
+
+    res.json({ address: null });
+  });
+
+  // Public auto-discovery of the official owner-deployed HimexPublicValidatorRegistry contract
+  router.get('/public-validator-registry', async (_req: Request, res: Response) => {
+    const ownerLower = env.OWNER_ADDRESS.toLowerCase();
+    const deployedRes = await query<{ contract_address: string }>(
+      `SELECT contract_address
+       FROM transactions
+       WHERE from_address = $1
+         AND contract_address IS NOT NULL
+         AND status = 1
+       ORDER BY block_number DESC, tx_index DESC
+       LIMIT 25`,
+      [ownerLower]
+    );
+
+    const regIface = new Interface([
+      'function owner() view returns (address)',
+      'function requiredBondUsdt8() view returns (uint256)',
+      'function hmxPriceUsd8() view returns (uint256)',
+      'function requiredStakeWei() view returns (uint256)',
+    ]);
+
+    for (const row of deployedRes.rows) {
+      const addr = row.contract_address;
+      const [ownerHex, bondHex, priceHex, reqWeiHex] = await Promise.all([
+        callViewHex(addr, regIface.encodeFunctionData('owner')),
+        callViewHex(addr, regIface.encodeFunctionData('requiredBondUsdt8')),
+        callViewHex(addr, regIface.encodeFunctionData('hmxPriceUsd8')),
+        callViewHex(addr, regIface.encodeFunctionData('requiredStakeWei')),
+      ]);
+
+      if (ownerHex && bondHex && priceHex && reqWeiHex) {
+        try {
+          const contractOwner = String(regIface.decodeFunctionResult('owner', ownerHex)[0]).toLowerCase();
+          if (contractOwner === ownerLower) {
+            res.json({
+              address: getAddress(addr),
+              owner: getAddress(contractOwner),
+              requiredBondUsdt8: String(regIface.decodeFunctionResult('requiredBondUsdt8', bondHex)[0]),
+              hmxPriceUsd8: String(regIface.decodeFunctionResult('hmxPriceUsd8', priceHex)[0]),
+              requiredStakeWei: String(regIface.decodeFunctionResult('requiredStakeWei', reqWeiHex)[0]),
+            });
+            return;
+          }
+        } catch {
+          // Not a HimexPublicValidatorRegistry contract; check next candidate
         }
       }
     }
@@ -594,7 +655,16 @@ export function createExplorerRouter(): Router {
     signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
   });
 
-  router.post('/gas/config', async (req: Request, res: Response) => {
+  const gasConfigLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many gas configuration updates; please wait a minute.' },
+  });
+  let lastGasConfigIssuedAt = 0;
+
+  router.post('/gas/config', gasConfigLimiter, async (req: Request, res: Response) => {
     const parsed = UpdateGasConfigSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid gas fee config payload', details: parsed.error.flatten() });
@@ -614,6 +684,10 @@ export function createExplorerRouter(): Router {
     }
     if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
       res.status(400).json({ error: 'Signature timestamp expired; please sign again.' });
+      return;
+    }
+    if (issuedAt <= lastGasConfigIssuedAt) {
+      res.status(409).json({ error: 'Replay detected: please sign a new gas fee update.' });
       return;
     }
 
@@ -638,6 +712,8 @@ export function createExplorerRouter(): Router {
       });
       return;
     }
+
+    lastGasConfigIssuedAt = issuedAt;
 
     const ownerChecksum = getAddress(env.OWNER_ADDRESS);
     const upserted = await query<{

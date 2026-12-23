@@ -3,12 +3,12 @@
 ## Consensus & Supply Rules
 - **Consensus Protocol:** Ethereum-compatible Proof-of-Stake (Go-Ethereum + Lighthouse Beacon Chain)
 - **Slot Time:** `12 seconds` | **Epoch:** `32 slots` (`384 seconds`)
-- **Total Supply:** `1,000,000,000 HMX` fixed at genesis (`240,000,000 HMX` allocated to the Staking & Delegator Rewards Reserve)
+- **Total Supply:** `10,000,000,000 HMX` fixed at genesis
 
 ## Running a Validator Safely
 1. **Never run two validator clients with the same EIP-2335 keystore simultaneously.** Double-signing results in immediate Beacon Chain slashing and ejection.
 2. **Always preserve `slashing_protection.sqlite`** when migrating servers (`05-backup-and-restore.sh`).
 3. **Delegation & 32,000 HMX Operator Bond:**
-   - Delegators stake any amount `>= 1 HMX` via `TataValidatorDelegation` / `TataStakingPool`.
-   - Operators post the `32,000 HMX` bond via `depositOperatorBond()` and launch Beacon validators via `launchValidator(...)` bound to `TataWithdrawalVault` (`0x01` withdrawal credentials).
+   - Delegators stake any amount `>= 1 HMX` via `HimexValidatorDelegation` / `HimexStakingPool`.
+   - Operators post the `32,000 HMX` bond via `depositOperatorBond()` and launch Beacon validators via `launchValidator(...)` bound to `HimexWithdrawalVault` (`0x01` withdrawal credentials).
    - Unstaking enters an unbonding queue (`unstake` -> `claimAll` / `claimUnstaked`).

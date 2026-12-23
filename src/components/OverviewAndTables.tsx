@@ -102,7 +102,7 @@ export function OverviewSection({
               <span aria-hidden="true">·</span>
               <span>Native Coin HMX</span>
               <span aria-hidden="true">·</span>
-              <span>Fixed Cap 1,000,000,000 HMX</span>
+              <span>Fixed Cap {TATA_CHAIN_CONFIG.totalSupply} HMX</span>
               <span aria-hidden="true">·</span>
               <a
                 href={TATA_CHAIN_CONFIG.infoUrl}
@@ -166,7 +166,7 @@ export function OverviewSection({
               alt="HMX"
               className="w-3.5 h-3.5 rounded-full object-cover shrink-0"
             />
-            <span>Supply Cap: 1,000,000,000 HMX</span>
+            <span>Supply Cap: {TATA_CHAIN_CONFIG.totalSupply} HMX</span>
           </div>
         </div>
       </div>

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # =============================================================================
 # HIMEX Smart Chain — Deterministic Execution & Consensus Genesis Builder
-# Ensures Execution alloc + Beacon genesis validator stake == 1,000,000,000 HMX
+# Ensures Execution alloc + Beacon genesis validator stake == 10,000,000,000 HMX
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,22 +50,22 @@ if [[ -f "${CONSENSUS_DIR}/genesis.ssz" && ! -f "${MNEMONIC_YAML}" && "${FORCE_R
   exit 0
 fi
 
-echo "Updating ${EXEC_DIR}/genesis.json with exact 1,000,000,000 HMX allocation..."
+echo "Updating ${EXEC_DIR}/genesis.json with exact 10,000,000,000 HMX allocation..."
 node -e '
 const fs = require("fs");
 const genesisPath = process.argv[1];
 const genesis = JSON.parse(fs.readFileSync(genesisPath, "utf8"));
 
 const WEI = 10n ** 18n;
-const TOTAL_SUPPLY = 1_000_000_000n * WEI;
+const TOTAL_SUPPLY = 10_000_000_000n * WEI;
 const valCount = BigInt(process.env.GENESIS_VALIDATOR_COUNT || "4");
 const valStake = BigInt(process.env.VALIDATOR_STAKE_TATA || "32");
 const beaconStake = valCount * valStake * WEI;
 
-const stakingRewards = 240_000_000n * WEI;
-const ecosystem = 300_000_000n * WEI;
-const treasury = 250_000_000n * WEI;
-const liquidity = 200_000_000n * WEI;
+const stakingRewards = 2_400_000_000n * WEI;
+const ecosystem = 3_000_000_000n * WEI;
+const treasury = 2_500_000_000n * WEI;
+const liquidity = 2_000_000_000n * WEI;
 const ops = TOTAL_SUPPLY - beaconStake - stakingRewards - ecosystem - treasury - liquidity;
 
 if (ops < 0n) {

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.24;
 
-/// @title TataPoWMiner
-/// @notice On-chain Proof-of-Work (PoW) native TATA mining contract for TataService Blockchain (Chain ID 810161).
-///         - Preserves the fixed 1,000,000,000 TATA supply cap: rewards are paid strictly from the funded reserve.
+/// @title HimexPoWMiner
+/// @notice On-chain Proof-of-Work (PoW) native HMX mining contract for HIMEX Smart Chain (Chain ID 810161).
+///         - Preserves the fixed 10,000,000,000 HMX supply cap: rewards are paid strictly from the funded reserve.
 ///         - Bitcoin-style Halving: block reward halves automatically every halvingInterval mined blocks
-///           (e.g. 50 -> 25 -> 12.5 -> 6.25 TATA; 50 * 10,000 * 2 = 1,000,000 TATA exact pool cap).
-///         - Price-Inverse Reward Scaling: when TATA USD price rises above referencePriceUsd8, reward scales down
+///           (e.g. 50 -> 25 -> 12.5 -> 6.25 HMX).
+///         - Price-Inverse Reward Scaling: when HMX USD price rises above referencePriceUsd8, reward scales down
 ///           proportionally (effectiveReward = eraReward * referencePriceUsd8 / currentPriceUsd8).
 ///         - Auto-adjusts difficulty every 10 mined blocks to maintain targetBlockTime.
-contract TataPoWMiner {
+///         - Function selectors (including getMiningInfo / totalMinedTata) are kept ABI-compatible with
+///           existing deployed HIMEX mining contracts.
+contract HimexPoWMiner {
     uint256 public constant MAX_TARGET = 2 ** 244;
     uint256 public constant MIN_TARGET = 2 ** 192;
     uint256 public constant BLOCKS_PER_READJUSTMENT = 10;
-    uint256 public constant MIN_REWARD_FLOOR_WEI = 1e12; // 0.000001 TATA minimum floor while pool has funds
+    uint256 public constant MIN_REWARD_FLOOR_WEI = 1e12; // 0.000001 HMX minimum floor while pool has funds
 
     address public owner;
     address public priceOracle;
@@ -31,6 +33,7 @@ contract TataPoWMiner {
     bytes32 public challengeNumber;
     uint256 public miningTarget;
     uint256 public epochCount;
+    // Public state name preserved for ABI compatibility with existing deployed contracts
     uint256 public totalMinedTata;
     uint256 public lastDifficultyAdjustmentTime;
     uint256 public lastMinedAt;
@@ -54,19 +57,22 @@ contract TataPoWMiner {
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     event PausedUpdated(bool paused);
     event ExcessReserveWithdrawn(address indexed to, uint256 amount);
+    event RewardSettingsUpdated(uint256 newInitialReward, uint256 newHalvingInterval);
+    event DifficultySettingsUpdated(uint256 newTargetBlockTime, uint256 newMiningTarget);
+    event ReferencePriceUpdated(uint256 previousRefUsd8, uint256 newRefUsd8);
 
     modifier onlyOwner() {
-        require(msg.sender == owner, "TataPoWMiner: not owner");
+        require(msg.sender == owner, "HimexPoWMiner: not owner");
         _;
     }
 
     modifier onlyOwnerOrOracle() {
-        require(msg.sender == owner || msg.sender == priceOracle, "TataPoWMiner: not authorized");
+        require(msg.sender == owner || msg.sender == priceOracle, "HimexPoWMiner: not authorized");
         _;
     }
 
     modifier nonReentrant() {
-        require(_locked == 1, "TataPoWMiner: reentrant call");
+        require(_locked == 1, "HimexPoWMiner: reentrant call");
         _locked = 2;
         _;
         _locked = 1;
@@ -79,11 +85,11 @@ contract TataPoWMiner {
         uint256 _initialTarget,
         uint256 _referencePriceUsd8
     ) payable {
-        require(_initialRewardWei > 0, "TataPoWMiner: zero reward");
-        require(_halvingInterval >= 100, "TataPoWMiner: halvingInterval < 100");
-        require(_targetBlockTimeSeconds >= 5 && _targetBlockTimeSeconds <= 600, "TataPoWMiner: invalid targetBlockTime");
-        require(_initialTarget >= MIN_TARGET && _initialTarget <= MAX_TARGET, "TataPoWMiner: target out of bounds");
-        require(_referencePriceUsd8 > 0, "TataPoWMiner: zero reference price");
+        require(_initialRewardWei > 0, "HimexPoWMiner: zero reward");
+        require(_halvingInterval >= 100, "HimexPoWMiner: halvingInterval < 100");
+        require(_targetBlockTimeSeconds >= 5 && _targetBlockTimeSeconds <= 600, "HimexPoWMiner: invalid targetBlockTime");
+        require(_initialTarget >= MIN_TARGET && _initialTarget <= MAX_TARGET, "HimexPoWMiner: target out of bounds");
+        require(_referencePriceUsd8 > 0, "HimexPoWMiner: zero reference price");
 
         owner = msg.sender;
         priceOracle = msg.sender;
@@ -110,7 +116,7 @@ contract TataPoWMiner {
     }
 
     function fundPool() external payable {
-        require(msg.value > 0, "TataPoWMiner: zero value");
+        require(msg.value > 0, "HimexPoWMiner: zero value");
         emit PoolFunded(msg.sender, msg.value, address(this).balance);
     }
 
@@ -154,7 +160,7 @@ contract TataPoWMiner {
             uint256 _miningTarget,
             uint256 _currentReward,
             uint256 _epochCount,
-            uint256 _totalMinedTata,
+            uint256 _totalMinedHmx,
             uint256 _poolBalance,
             uint256 _difficulty,
             bool _paused,
@@ -208,18 +214,18 @@ contract TataPoWMiner {
     }
 
     function mineFor(address beneficiary, uint256 nonce) external nonReentrant returns (uint256 rewardPaid) {
-        require(beneficiary != address(0), "TataPoWMiner: zero beneficiary");
+        require(beneficiary != address(0), "HimexPoWMiner: zero beneficiary");
         return _mine(beneficiary, nonce);
     }
 
     function _mine(address beneficiary, uint256 nonce) internal returns (uint256 rewardPaid) {
-        require(!paused, "TataPoWMiner: mining paused");
+        require(!paused, "HimexPoWMiner: mining paused");
 
         uint256 reward = getMiningReward();
-        require(reward > 0, "TataPoWMiner: mining pool empty");
+        require(reward > 0, "HimexPoWMiner: mining pool empty");
 
         bytes32 digest = keccak256(abi.encodePacked(challengeNumber, beneficiary, nonce));
-        require(uint256(digest) <= miningTarget, "TataPoWMiner: hash above target");
+        require(uint256(digest) <= miningTarget, "HimexPoWMiner: hash above target");
 
         epochCount += 1;
         totalMinedTata += reward;
@@ -239,7 +245,7 @@ contract TataPoWMiner {
         emit Mined(beneficiary, epochCount, reward, nonce, digest, miningTarget);
 
         (bool ok, ) = payable(beneficiary).call{value: reward}("");
-        require(ok, "TataPoWMiner: reward transfer failed");
+        require(ok, "HimexPoWMiner: reward transfer failed");
 
         return reward;
     }
@@ -274,21 +280,17 @@ contract TataPoWMiner {
         return true;
     }
 
-    event RewardSettingsUpdated(uint256 newInitialReward, uint256 newHalvingInterval);
-    event DifficultySettingsUpdated(uint256 newTargetBlockTime, uint256 newMiningTarget);
-    event ReferencePriceUpdated(uint256 previousRefUsd8, uint256 newRefUsd8);
-
     function updateRewardSettings(uint256 _newInitialRewardWei, uint256 _newHalvingInterval) external onlyOwner {
-        require(_newInitialRewardWei > 0, "TataPoWMiner: zero reward");
-        require(_newHalvingInterval >= 100, "TataPoWMiner: halvingInterval < 100");
+        require(_newInitialRewardWei > 0, "HimexPoWMiner: zero reward");
+        require(_newHalvingInterval >= 100, "HimexPoWMiner: halvingInterval < 100");
         initialReward = _newInitialRewardWei;
         halvingInterval = _newHalvingInterval;
         emit RewardSettingsUpdated(_newInitialRewardWei, _newHalvingInterval);
     }
 
     function updateDifficultySettings(uint256 _newTargetBlockTimeSeconds, uint256 _newMiningTarget) external onlyOwner {
-        require(_newTargetBlockTimeSeconds >= 5 && _newTargetBlockTimeSeconds <= 600, "TataPoWMiner: invalid targetBlockTime");
-        require(_newMiningTarget >= MIN_TARGET && _newMiningTarget <= MAX_TARGET, "TataPoWMiner: target out of bounds");
+        require(_newTargetBlockTimeSeconds >= 5 && _newTargetBlockTimeSeconds <= 600, "HimexPoWMiner: invalid targetBlockTime");
+        require(_newMiningTarget >= MIN_TARGET && _newMiningTarget <= MAX_TARGET, "HimexPoWMiner: target out of bounds");
         targetBlockTime = _newTargetBlockTimeSeconds;
         miningTarget = _newMiningTarget;
         lastDifficultyAdjustmentTime = block.timestamp;
@@ -296,21 +298,21 @@ contract TataPoWMiner {
     }
 
     function updateReferencePriceUsd(uint256 _newReferencePriceUsd8) external onlyOwner {
-        require(_newReferencePriceUsd8 > 0, "TataPoWMiner: zero reference price");
+        require(_newReferencePriceUsd8 > 0, "HimexPoWMiner: zero reference price");
         uint256 prev = referencePriceUsd8;
         referencePriceUsd8 = _newReferencePriceUsd8;
         emit ReferencePriceUpdated(prev, _newReferencePriceUsd8);
     }
 
     function updateCoinPriceUsd(uint256 _newPriceUsd8) external onlyOwnerOrOracle {
-        require(_newPriceUsd8 > 0, "TataPoWMiner: zero price");
+        require(_newPriceUsd8 > 0, "HimexPoWMiner: zero price");
         uint256 prev = currentPriceUsd8;
         currentPriceUsd8 = _newPriceUsd8;
         emit CoinPriceUpdated(prev, _newPriceUsd8, getMiningReward());
     }
 
     function setPriceOracle(address _newOracle) external onlyOwner {
-        require(_newOracle != address(0), "TataPoWMiner: zero oracle");
+        require(_newOracle != address(0), "HimexPoWMiner: zero oracle");
         priceOracle = _newOracle;
         emit PriceOracleUpdated(_newOracle);
     }
@@ -321,16 +323,16 @@ contract TataPoWMiner {
     }
 
     function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "TataPoWMiner: zero owner");
+        require(newOwner != address(0), "HimexPoWMiner: zero owner");
         emit OwnershipTransferred(owner, newOwner);
         owner = newOwner;
     }
 
     function withdrawExcessReserve(uint256 amount, address payable to) external onlyOwner nonReentrant {
-        require(to != address(0), "TataPoWMiner: zero recipient");
-        require(amount <= address(this).balance, "TataPoWMiner: insufficient balance");
+        require(to != address(0), "HimexPoWMiner: zero recipient");
+        require(amount <= address(this).balance, "HimexPoWMiner: insufficient balance");
         emit ExcessReserveWithdrawn(to, amount);
         (bool ok, ) = to.call{value: amount}("");
-        require(ok, "TataPoWMiner: withdraw failed");
+        require(ok, "HimexPoWMiner: withdraw failed");
     }
 }

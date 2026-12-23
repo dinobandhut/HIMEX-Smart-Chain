@@ -10,5 +10,5 @@ via_ir = false
 fs_permissions = [{ access = "read-write", path = "./deployments" }]
 
 [rpc_endpoints]
-tata_local = "http://127.0.0.1:8545"
-tata_public = "${PUBLIC_RPC_URL}"
+himex_local = "http://127.0.0.1:8545"
+himex_public = "${PUBLIC_RPC_URL}"

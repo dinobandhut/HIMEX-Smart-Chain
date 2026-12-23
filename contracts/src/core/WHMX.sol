@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-pragma solidity 0.8.24;
+pragma solidity ^0.8.24;
 
-/// @title WTATA (Wrapped TATA)
-/// @notice Canonical WETH9-compatible wrapped native coin contract for TataService Blockchain (TATA).
-///         Allows DEXs, bridges, and DeFi protocols to interact with native TATA using ERC-20 semantics.
-contract WTATA {
-    string public constant name = "Wrapped TATA";
-    string public constant symbol = "WTATA";
+/// @title WHMX (Wrapped HMX)
+/// @notice Canonical WETH9-compatible wrapped native coin contract for HIMEX Smart Chain (HMX).
+///         Allows DEXs, bridges, and DeFi protocols to interact with native HMX using ERC-20 semantics.
+contract WHMX {
+    string public constant name = "Wrapped HIMEX";
+    string public constant symbol = "WHMX";
     uint8 public constant decimals = 18;
 
     event Approval(address indexed src, address indexed guy, uint256 wad);
@@ -27,11 +27,11 @@ contract WTATA {
     }
 
     function withdraw(uint256 wad) external {
-        require(balanceOf[msg.sender] >= wad, "WTATA: insufficient balance");
+        require(balanceOf[msg.sender] >= wad, "WHMX: insufficient balance");
         balanceOf[msg.sender] -= wad;
         emit Withdrawal(msg.sender, wad);
         (bool ok, ) = msg.sender.call{value: wad}("");
-        require(ok, "WTATA: TATA transfer failed");
+        require(ok, "WHMX: HMX transfer failed");
     }
 
     function totalSupply() external view returns (uint256) {
@@ -49,11 +49,11 @@ contract WTATA {
     }
 
     function transferFrom(address src, address dst, uint256 wad) public returns (bool) {
-        require(dst != address(0), "WTATA: zero destination");
-        require(balanceOf[src] >= wad, "WTATA: insufficient balance");
+        require(dst != address(0), "WHMX: zero destination");
+        require(balanceOf[src] >= wad, "WHMX: insufficient balance");
 
         if (src != msg.sender && allowance[src][msg.sender] != type(uint256).max) {
-            require(allowance[src][msg.sender] >= wad, "WTATA: insufficient allowance");
+            require(allowance[src][msg.sender] >= wad, "WHMX: insufficient allowance");
             allowance[src][msg.sender] -= wad;
         }
 

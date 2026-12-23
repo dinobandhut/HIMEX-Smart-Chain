@@ -1,6 +1,6 @@
 # Android Mobile Node Mining App Guide — HIMEX Smart Chain (`HMX`)
 
-Build a native Android (Kotlin / Java / Flutter / React Native) mobile node mining app connected directly to **HIMEX Smart Chain (Chain ID `810161`)** and the on-chain **`TataPoWMiner`** Proof-of-Work contract, with support for both **Manual Reward Claim** and **Auto-Claim**.
+Build a native Android (Kotlin / Java / Flutter / React Native) mobile node mining app connected directly to **HIMEX Smart Chain (Chain ID `810161`)** and the on-chain **`HimexPoWMiner`** Proof-of-Work contract, with support for both **Manual Reward Claim** and **Auto-Claim**.
 
 ## 1. Live Endpoints for Your Android App
 - **Chain ID:** `810161` (`0xc5cb1`)

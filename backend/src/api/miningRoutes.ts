@@ -10,6 +10,7 @@ import {
   keccak256,
   parseEther,
   solidityPacked,
+  verifyMessage,
 } from 'ethers';
 import { z } from 'zod';
 import { env } from '../config/env';
@@ -37,7 +38,26 @@ const ClaimRewardSchema = z.object({
   beneficiary: AddressParam,
   amountWei: z.string().regex(/^\d+$/, 'amountWei must be a positive integer string').optional(),
   amountHmx: z.string().regex(/^\d+(\.\d{1,18})?$/, 'amountHmx must be a valid HMX decimal amount').optional(),
+  issuedAt: z.number().int().positive(),
+  signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
 });
+
+const lastClaimIssuedAt = new Map<string, number>();
+
+function buildMiningClaimSignMessage(params: {
+  chainId: number;
+  beneficiary: string;
+  amountLabel: string;
+  issuedAt: number;
+}): string {
+  return [
+    'HIMEX Smart Chain Mining Reward Claim',
+    `Chain ID: ${params.chainId}`,
+    `Beneficiary: ${params.beneficiary}`,
+    `Amount: ${params.amountLabel}`,
+    `Issued At: ${params.issuedAt}`,
+  ].join('\n');
+}
 
 // Serialize relayer transactions so concurrent web/mobile submissions never collide on nonce
 let relayerQueue: Promise<unknown> = Promise.resolve();
@@ -152,7 +172,7 @@ export function createMiningRouter(): Router {
         ...basePayload,
         minerContract: null,
         ready: false,
-        message: 'No active TataPoWMiner contract deployed on-chain yet. Deploy one from Mine HMX tab.',
+        message: 'No active HimexPoWMiner contract deployed on-chain yet. Deploy one from Mine HMX tab.',
       });
       return;
     }
@@ -267,7 +287,7 @@ export function createMiningRouter(): Router {
     const claimMode = parsed.data.claimMode;
     const poolAddress = await resolveMinerContract(parsed.data.poolAddress);
     if (!poolAddress) {
-      res.status(404).json({ error: 'No active TataPoWMiner contract found on-chain' });
+      res.status(404).json({ error: 'No active HimexPoWMiner contract found on-chain' });
       return;
     }
 
@@ -438,6 +458,47 @@ export function createMiningRouter(): Router {
 
     const beneficiary = getAddress(parsed.data.beneficiary);
     const beneficiaryLower = beneficiary.toLowerCase();
+    const { issuedAt, signature } = parsed.data;
+
+    if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
+      res.status(400).json({ error: 'Claim signature expired; please sign again.' });
+      return;
+    }
+
+    const prevIssuedAt = lastClaimIssuedAt.get(beneficiaryLower) ?? 0;
+    if (issuedAt <= prevIssuedAt) {
+      res.status(409).json({ error: 'Replay detected: sign a fresh claim request.' });
+      return;
+    }
+
+    const amountLabel = parsed.data.amountWei
+      ? `${parsed.data.amountWei} wei`
+      : parsed.data.amountHmx
+        ? `${parsed.data.amountHmx} HMX`
+        : 'ALL';
+
+    let recovered: string;
+    try {
+      recovered = verifyMessage(
+        buildMiningClaimSignMessage({
+          chainId: env.CHAIN_ID,
+          beneficiary,
+          amountLabel,
+          issuedAt,
+        }),
+        signature
+      );
+    } catch {
+      res.status(400).json({ error: 'Failed to verify wallet signature for claim.' });
+      return;
+    }
+
+    if (recovered.toLowerCase() !== beneficiaryLower) {
+      res.status(403).json({ error: 'Signature does not match the beneficiary wallet address.' });
+      return;
+    }
+
+    lastClaimIssuedAt.set(beneficiaryLower, issuedAt);
 
     let requestedWei: bigint | null = null;
     try {

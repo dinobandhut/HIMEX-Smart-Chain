@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-pragma solidity 0.8.24;
+pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {DepositContract} from "../src/core/DepositContract.sol";
-import {TataStakingPool} from "../src/core/TataStakingPool.sol";
-import {TataWithdrawalVault} from "../src/core/TataWithdrawalVault.sol";
+import {HimexStakingPool} from "../src/core/HimexStakingPool.sol";
+import {HimexWithdrawalVault} from "../src/core/HimexWithdrawalVault.sol";
 
-contract TataStakingPoolTest is Test {
+contract HimexStakingPoolTest is Test {
     DepositContract internal depositContract;
-    TataStakingPool internal pool;
-    TataWithdrawalVault internal vault;
+    HimexStakingPool internal pool;
+    HimexWithdrawalVault internal vault;
 
     address internal admin = address(0xA11CE);
     address internal operator = address(0x09E2);
@@ -19,8 +19,8 @@ contract TataStakingPoolTest is Test {
     function setUp() public {
         vm.startPrank(admin);
         depositContract = new DepositContract();
-        pool = new TataStakingPool(admin, address(depositContract));
-        vault = new TataWithdrawalVault(admin, address(pool));
+        pool = new HimexStakingPool(admin, address(depositContract));
+        vault = new HimexWithdrawalVault(admin, address(pool));
         pool.setWithdrawalVault(address(vault));
         pool.grantRole(pool.OPERATOR_ROLE(), operator);
         vm.stopPrank();
@@ -64,13 +64,13 @@ contract TataStakingPoolTest is Test {
         uint256 aliceShares = pool.delegate{value: 100 ether}();
         assertEq(aliceShares, 100 ether);
 
-        // Distribute 20 TATA in rewards (5% protocol fee = 1 TATA, 19 TATA net to pool)
+        // Distribute 20 HMX in rewards (5% protocol fee = 1 HMX, 19 HMX net to pool)
         vm.prank(admin);
         pool.distributeRewards{value: 20 ether}();
 
         assertApproxEqAbs(pool.previewRedeem(aliceShares), 119 ether, 1e12);
 
-        // Bob delegates 119 TATA later and receives ~100 shares (fair proportional pricing)
+        // Bob delegates 119 HMX later and receives ~100 shares (fair proportional pricing)
         vm.prank(bob);
         uint256 bobShares = pool.delegate{value: 119 ether}();
         assertApproxEqAbs(bobShares, 100 ether, 1e12);
@@ -80,7 +80,7 @@ contract TataStakingPoolTest is Test {
         uint256 reqId = pool.requestUnstake(aliceShares);
 
         vm.prank(alice);
-        vm.expectRevert("TataStakingPool: unbonding period active");
+        vm.expectRevert("HimexStakingPool: unbonding period active");
         pool.claimUnstake(reqId);
 
         vm.warp(block.timestamp + 7 days);
@@ -95,7 +95,7 @@ contract TataStakingPoolTest is Test {
         vm.prank(alice);
         pool.delegate{value: 64 ether}();
 
-        // Operator cannot launch validator without 32,000 TATA bond
+        // Operator cannot launch validator without 32,000 HMX bond
         bytes memory pubkey = new bytes(48);
         pubkey[0] = 0x11;
         bytes memory creds = abi.encodePacked(bytes32(uint256(0x01) << 248 | uint256(uint160(address(vault)))));
@@ -103,10 +103,10 @@ contract TataStakingPoolTest is Test {
         bytes32 root = _computeDepositDataRoot(pubkey, creds, 32 ether, sig);
 
         vm.prank(operator);
-        vm.expectRevert("TataStakingPool: insufficient 32,000 TATA operator bond");
+        vm.expectRevert("HimexStakingPool: insufficient 32,000 HMX operator bond");
         pool.launchValidator(pubkey, creds, sig, root);
 
-        // Post 32,000 TATA bond and launch validator cleanly
+        // Post 32,000 HMX bond and launch validator cleanly
         vm.deal(operator, 32_000 ether);
         vm.startPrank(operator);
         pool.depositOperatorBond{value: 32_000 ether}();
@@ -126,7 +126,7 @@ contract TataStakingPoolTest is Test {
         vm.prank(operator);
         pool.depositOperatorBond{value: 32_000 ether}();
 
-        // Simulate 10 TATA slashing loss: covered 100% by operator bond
+        // Simulate 10 HMX slashing loss: covered 100% by operator bond
         vm.prank(admin);
         pool.recordSlashing(operator, 10 ether);
 

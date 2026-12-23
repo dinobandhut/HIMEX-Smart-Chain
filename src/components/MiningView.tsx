@@ -32,8 +32,8 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import { TATA_CHAIN_CONFIG, getSavedMinerAddress, saveMinerAddress } from '../config/chain';
-import { TATA_POW_MINER_ABI, TATA_POW_MINER_BYTECODE } from '../contracts/tataPoWMinerArtifact';
+import { EMISSION_50Y_CONFIG, TATA_CHAIN_CONFIG, getSavedMinerAddress, saveMinerAddress } from '../config/chain';
+import { HIMEX_POW_MINER_ABI, HIMEX_POW_MINER_BYTECODE } from '../contracts/himexPoWMinerArtifact';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import { shortHash } from './Formatters';
 
@@ -197,10 +197,10 @@ export function MiningView({
   const statsRef = useRef<MiningPoolStats | null>(null);
   const startWorkersRef = useRef<((pool: MiningPoolStats) => void) | null>(null);
 
-  // Deploy & Fund form state (Bitcoin-style 10 Lakh HMX geometric halving preset)
-  const [deployReward, setDeployReward] = useState('50');
-  const [deployHalving, setDeployHalving] = useState('10000');
-  const [deployTargetTime, setDeployTargetTime] = useState('20');
+  // Deploy & Fund form state (50-Year, 12s-block, 5-year-halving 4B HMX schedule)
+  const [deployReward, setDeployReward] = useState<string>(EMISSION_50Y_CONFIG.era0BlockRewardHmx);
+  const [deployHalving, setDeployHalving] = useState<string>(String(EMISSION_50Y_CONFIG.halvingIntervalBlocks));
+  const [deployTargetTime, setDeployTargetTime] = useState<string>(String(EMISSION_50Y_CONFIG.blockTimeSeconds));
   const [deployPreset, setDeployPreset] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [deployInitialFund, setDeployInitialFund] = useState('1000000');
   const [deployBasePriceUsd, setDeployBasePriceUsd] = useState('0.01');
@@ -313,7 +313,7 @@ export function MiningView({
         return null;
       }
       if (!isAddress(addrToLoad)) {
-        setPoolError('Enter a valid 42-character 0x TataPoWMiner contract address.');
+        setPoolError('Enter a valid 42-character 0x HimexPoWMiner contract address.');
         setStats(null);
         return null;
       }
@@ -331,7 +331,7 @@ export function MiningView({
           throw new Error('No contract bytecode deployed at this address on Chain 810161.');
         }
 
-        const minerContract = new Contract(checksum, TATA_POW_MINER_ABI, provider);
+        const minerContract = new Contract(checksum, HIMEX_POW_MINER_ABI, provider);
         const [info, economics, supportsEdit, ownerAddr, userStats, latestBlock] = await Promise.all([
           minerContract.getMiningInfo(),
           minerContract.getEconomicsInfo().catch(() => null),
@@ -544,7 +544,7 @@ export function MiningView({
             text: `Block found (nonce ${nonceStr})! Auto-claiming directly to ${shortHash(beneficiary, 6, 4)}...`,
           });
 
-          const minerContract = new Contract(poolAddr, TATA_POW_MINER_ABI, gasWallet);
+          const minerContract = new Contract(poolAddr, HIMEX_POW_MINER_ABI, gasWallet);
           const tx = await minerContract.mineFor(beneficiary, BigInt(nonceStr));
           setMiningMessage({
             type: 'info',
@@ -578,7 +578,7 @@ export function MiningView({
 
           const browserProv = new BrowserProvider(activeProvider);
           const signer = await browserProv.getSigner();
-          const contract = new Contract(poolAddr, TATA_POW_MINER_ABI, signer);
+          const contract = new Contract(poolAddr, HIMEX_POW_MINER_ABI, signer);
           const tx = await contract.mine(BigInt(nonceStr));
           setMiningMessage({
             type: 'info',
@@ -738,9 +738,34 @@ export function MiningView({
     const trimmedAmount = claimAmountInput.trim();
     setClaimingPending(true);
     try {
+      if (!activeProvider || isReadOnly) {
+        onOpenWalletModal();
+        throw new Error('Connect a signing wallet to authorize reward withdrawal.');
+      }
+      const checksumBeneficiary = getAddress(walletAccount);
+      const issuedAt = Date.now();
+      const amountLabel = trimmedAmount ? `${trimmedAmount} HMX` : 'ALL';
+      const signMessage = [
+        'HIMEX Smart Chain Mining Reward Claim',
+        `Chain ID: ${TATA_CHAIN_CONFIG.chainIdDecimal}`,
+        `Beneficiary: ${checksumBeneficiary}`,
+        `Amount: ${amountLabel}`,
+        `Issued At: ${issuedAt}`,
+      ].join('\n');
+
+      const signer = await new BrowserProvider(activeProvider).getSigner();
+      const signature = await signer.signMessage(signMessage);
+
       const baseApi = apiUrl.replace(/\/+$/, '');
-      const payload: { beneficiary: string; amountHmx?: string } = {
-        beneficiary: getAddress(walletAccount),
+      const payload: {
+        beneficiary: string;
+        amountHmx?: string;
+        issuedAt: number;
+        signature: string;
+      } = {
+        beneficiary: checksumBeneficiary,
+        issuedAt,
+        signature,
       };
       if (trimmedAmount) {
         payload.amountHmx = trimmedAmount;
@@ -878,7 +903,7 @@ export function MiningView({
 
   const handleStartMining = async () => {
     if (!stats) {
-      setMiningMessage({ type: 'error', text: 'Load or deploy a TataPoWMiner contract first.' });
+      setMiningMessage({ type: 'error', text: 'Load or deploy a HimexPoWMiner contract first.' });
       return;
     }
     if (!walletAccount || (isReadOnly && !(useAutoGasKey && workerPk))) {
@@ -983,7 +1008,7 @@ export function MiningView({
       const signer = await browserProv.getSigner();
 
       setDeployStatus({ type: 'info', text: 'Confirm contract deployment transaction in your wallet...' });
-      const factory = new ContractFactory(TATA_POW_MINER_ABI, TATA_POW_MINER_BYTECODE, signer);
+      const factory = new ContractFactory(HIMEX_POW_MINER_ABI, HIMEX_POW_MINER_BYTECODE, signer);
       const deployed = await factory.deploy(
         rewardWei,
         halvingNum,
@@ -997,7 +1022,7 @@ export function MiningView({
 
       setDeployStatus({
         type: 'info',
-        text: `Deploying TataPoWMiner (${shortHash(deployed.deploymentTransaction()?.hash ?? '')}). Waiting for block confirmation...`,
+        text: `Deploying HimexPoWMiner (${shortHash(deployed.deploymentTransaction()?.hash ?? '')}). Waiting for block confirmation...`,
       });
       await deployed.waitForDeployment();
       const newAddress = await deployed.getAddress();
@@ -1006,7 +1031,7 @@ export function MiningView({
       setContractInput(newAddress);
       setDeployStatus({
         type: 'success',
-        text: `TataPoWMiner deployed & funded at ${newAddress}!`,
+        text: `HimexPoWMiner deployed & funded at ${newAddress}!`,
         address: newAddress,
       });
 
@@ -1033,7 +1058,7 @@ export function MiningView({
     try {
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.fundPool({ value: parseEther(fundAmount.trim()) });
       setAdminActionMsg(`Funding tx submitted (${shortHash(tx.hash)}). Waiting...`);
       await tx.wait(1);
@@ -1055,7 +1080,7 @@ export function MiningView({
     try {
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.setPaused(!stats.paused);
       setAdminActionMsg(`Submitting ${stats.paused ? 'Resume' : 'Pause'} transaction...`);
       await tx.wait(1);
@@ -1077,7 +1102,7 @@ export function MiningView({
       const nextUsd8 = usdToUsd8(priceUsdInput.trim());
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.updateCoinPriceUsd(nextUsd8);
       setAdminActionMsg(`Updating HMX price to $${priceUsdInput} on-chain (${shortHash(tx.hash)})...`);
       await tx.wait(1);
@@ -1103,7 +1128,7 @@ export function MiningView({
       const halvingNum = BigInt(editHalvingInterval.trim());
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.updateRewardSettings(rewardWei, halvingNum);
       setAdminActionMsg(`Saving reward & halving settings (${shortHash(tx.hash)})...`);
       await tx.wait(1);
@@ -1129,7 +1154,7 @@ export function MiningView({
       const nextTarget = BigInt(DIFFICULTY_PRESETS[editDifficultyPreset].target);
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.updateDifficultySettings(targetTimeNum, nextTarget);
       setAdminActionMsg(`Updating difficulty & block time (${shortHash(tx.hash)})...`);
       await tx.wait(1);
@@ -1153,7 +1178,7 @@ export function MiningView({
       const nextRefUsd8 = usdToUsd8(editRefPriceUsd.trim());
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.updateReferencePriceUsd(nextRefUsd8);
       setAdminActionMsg(`Updating base reference price to $${editRefPriceUsd} (${shortHash(tx.hash)})...`);
       await tx.wait(1);
@@ -1177,7 +1202,7 @@ export function MiningView({
       const oracleChecksum = getAddress(editOracleAddr.trim());
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.setPriceOracle(oracleChecksum);
       setAdminActionMsg(`Updating price oracle to ${shortHash(oracleChecksum)} (${shortHash(tx.hash)})...`);
       await tx.wait(1);
@@ -1203,7 +1228,7 @@ export function MiningView({
       const recipient = getAddress((withdrawTo.trim() || walletAccount).trim());
       const browserProv = new BrowserProvider(activeProvider);
       const signer = await browserProv.getSigner();
-      const contract = new Contract(stats.address, TATA_POW_MINER_ABI, signer);
+      const contract = new Contract(stats.address, HIMEX_POW_MINER_ABI, signer);
       const tx = await contract.withdrawExcessReserve(amountWei, recipient);
       setAdminActionMsg(`Withdrawing ${withdrawAmount} HMX to ${shortHash(recipient)} (${shortHash(tx.hash)})...`);
       await tx.wait(1);
@@ -1498,7 +1523,7 @@ class HimexMobileNodeMiner(
       <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col md:flex-row md:items-end gap-3">
         <div className="flex-1">
           <label className="block text-xs font-medium text-slate-700 mb-1">
-            TataPoWMiner Contract Address (Chain ID 810161)
+            HimexPoWMiner Contract Address (Chain ID 810161)
           </label>
           <input
             type="text"
@@ -1590,7 +1615,7 @@ class HimexMobileNodeMiner(
               {canManagePool ? (
                 <>
                   <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                    Deploy the official TataPoWMiner contract with your 1,000,000 HMX reserve, or paste an existing pool address above.
+                    Deploy the official HimexPoWMiner contract with your 1,000,000 HMX reserve, or paste an existing pool address above.
                   </p>
                   <button
                     type="button"
@@ -2094,11 +2119,24 @@ class HimexMobileNodeMiner(
             onSubmit={handleDeployMiner}
             className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
           >
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Deploy New TataPoWMiner Contract</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Launches a real on-chain Proof-of-Work mining pool directly from your connected wallet (no Remix IDE required).
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Deploy New HimexPoWMiner Contract</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Launches a real on-chain Proof-of-Work mining pool directly from your connected wallet (no Remix IDE required).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeployReward(EMISSION_50Y_CONFIG.era0BlockRewardHmx);
+                  setDeployHalving(String(EMISSION_50Y_CONFIG.halvingIntervalBlocks));
+                  setDeployTargetTime(String(EMISSION_50Y_CONFIG.blockTimeSeconds));
+                }}
+                className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded whitespace-nowrap"
+              >
+                50Y · 12s · 5Y Halving Preset
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2292,7 +2330,7 @@ class HimexMobileNodeMiner(
                   <div className="pt-4 border-t border-slate-100 space-y-4">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                       <Pencil className="w-3.5 h-3.5 text-teal-700" />
-                      <span>Edit TataPoWMiner Settings</span>
+                      <span>Edit HimexPoWMiner Settings</span>
                     </div>
 
                     {!isTataNetwork && (
@@ -2349,7 +2387,7 @@ class HimexMobileNodeMiner(
                           <div className="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
                             This deployed contract ({shortHash(stats.address, 6, 4)}) supports live{' '}
                             <span className="font-semibold">Price Edit, Fund, Pause/Resume &amp; Withdraw Reserve</span>.
-                            Deploy a fresh TataPoWMiner to unlock in-place editing of Reward, Halving &amp; Difficulty.
+                            Deploy a fresh HimexPoWMiner to unlock in-place editing of Reward, Halving &amp; Difficulty.
                           </div>
                         )}
 
@@ -2384,13 +2422,26 @@ class HimexMobileNodeMiner(
                               />
                             </div>
                           </div>
-                          <button
-                            type="submit"
-                            disabled={!stats.supportsEditing || savingReward}
-                            className="w-full px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md"
-                          >
-                            {savingReward ? 'Saving Reward Settings...' : 'Save Reward & Halving'}
-                          </button>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={!stats.supportsEditing}
+                              onClick={() => {
+                                setEditInitialReward(EMISSION_50Y_CONFIG.era0BlockRewardHmx);
+                                setEditHalvingInterval(String(EMISSION_50Y_CONFIG.halvingIntervalBlocks));
+                              }}
+                              className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 disabled:opacity-50 border border-teal-200 rounded-md whitespace-nowrap"
+                            >
+                              Fill 50Y / 5Y Halving (12s)
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={!stats.supportsEditing || savingReward}
+                              className="flex-1 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md whitespace-nowrap"
+                            >
+                              {savingReward ? 'Saving Reward Settings...' : 'Save Reward & Halving'}
+                            </button>
+                          </div>
                         </form>
 
                         {/* 3. Edit Difficulty & Block Time */}
@@ -2555,7 +2606,7 @@ class HimexMobileNodeMiner(
               </>
             ) : (
               <div className="text-xs text-slate-500">
-                Once your TataPoWMiner contract is deployed, you can top up its HMX reward reserve or pause/resume mining here.
+                Once your HimexPoWMiner contract is deployed, you can top up its HMX reward reserve or pause/resume mining here.
               </div>
             )}
           </div>

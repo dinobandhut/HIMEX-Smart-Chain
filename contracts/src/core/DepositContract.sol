@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-pragma solidity 0.8.24;
+pragma solidity ^0.8.24;
 
 /// @title IDepositContract
-/// @notice Canonical Ethereum PoS Deposit Contract interface for TataService Blockchain (Chain ID 810161).
+/// @notice Canonical Ethereum PoS Deposit Contract interface for HIMEX Smart Chain (Chain ID 810161).
 interface IDepositContract {
     event DepositEvent(
         bytes pubkey,
@@ -29,7 +29,7 @@ interface IERC165 {
 }
 
 /// @title DepositContract
-/// @notice Canonical Beacon Chain Deposit Contract for TataService Blockchain (TATA).
+/// @notice Canonical Beacon Chain Deposit Contract for HIMEX Smart Chain (HMX).
 ///         Tracks validator deposits in an incremental SHA-256 Merkle tree consumed by Lighthouse.
 contract DepositContract is IDepositContract, IERC165 {
     uint256 constant DEPOSIT_CONTRACT_TREE_DEPTH = 32;

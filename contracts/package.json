@@ -1,8 +1,8 @@
 {
-  "name": "tataservice-contracts",
+  "name": "himex-contracts",
   "version": "1.0.0",
   "private": true,
-  "description": "Core PoS deposit, delegated staking, wrapped native coin, and standard token contracts for TataService Blockchain (Chain ID 810161).",
+  "description": "Core PoS deposit, delegated staking, mining, validator management, wrapped native coin, and standard token contracts for HIMEX Smart Chain (Chain ID 810161).",
   "scripts": {
     "bootstrap": "bash ./bootstrap.sh",
     "build": "forge build",

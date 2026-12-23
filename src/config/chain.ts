@@ -13,8 +13,8 @@ export const TATA_CHAIN_CONFIG = {
     symbol: 'HMX',
     decimals: 18,
   },
-  totalSupplyTata: '1,000,000,000',
-  totalSupply: '1,000,000,000',
+  totalSupplyTata: '10,000,000,000',
+  totalSupply: '10,000,000,000',
   ownerAddress: (import.meta.env.VITE_TATA_OWNER_ADDRESS as string | undefined)?.trim() || '0x3f48248ffe235a5205d1d781fb6c852c71fc1556',
   defaultRpcPath: '/rpc',
   defaultApiPath: '/api/v1',
@@ -67,6 +67,47 @@ export function saveEndpoints(rpcUrl: string, apiUrl: string): void {
   window.localStorage.setItem(STORAGE_API_KEY, apiUrl.trim());
 }
 
+const STORAGE_BACKUP_RPCS_KEY = 'himex_backup_rpc_urls';
+
+function parseValidHttpRpcUrls(raw: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const part of raw.split(/[,\n]+/)) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === 'https:' || u.protocol === 'http:') {
+        const clean = u.toString().replace(/\/+$/, '');
+        if (!seen.has(clean)) {
+          seen.add(clean);
+          out.push(clean);
+        }
+      }
+    } catch {
+      // ignore invalid URLs
+    }
+  }
+  return out;
+}
+
+export function getSavedBackupRpcUrls(): string[] {
+  const envBackups = (import.meta.env.VITE_HIMEX_BACKUP_RPC_URLS as string | undefined)?.trim() || '';
+  if (typeof window === 'undefined') return parseValidHttpRpcUrls(envBackups);
+  const stored = window.localStorage.getItem(STORAGE_BACKUP_RPCS_KEY)?.trim() || '';
+  return parseValidHttpRpcUrls(`${stored}\n${envBackups}`);
+}
+
+export function saveBackupRpcUrls(urls: string[]): void {
+  if (typeof window === 'undefined') return;
+  const clean = parseValidHttpRpcUrls(urls.join('\n'));
+  if (clean.length > 0) {
+    window.localStorage.setItem(STORAGE_BACKUP_RPCS_KEY, clean.join('\n'));
+  } else {
+    window.localStorage.removeItem(STORAGE_BACKUP_RPCS_KEY);
+  }
+}
+
 const STORAGE_MINER_ADDRESS_KEY = 'tataservice_pow_miner_address';
 
 export function getSavedWalletConnectProjectId(): string {
@@ -113,11 +154,13 @@ export function saveMinerAddress(address: string): void {
   }
 }
 
+export const DEFAULT_VALIDATOR_MANAGER_ADDRESS = '0x3b15FB9CD0Debef21c76008143322324D8dFa91B';
 const STORAGE_VALIDATOR_MANAGER_KEY = 'tataservice_validator_manager_address';
 
 export function getSavedValidatorManagerAddress(): string {
-  if (typeof window === 'undefined') return '';
-  return window.localStorage.getItem(STORAGE_VALIDATOR_MANAGER_KEY)?.trim() || '';
+  const envAddr = (import.meta.env.VITE_TATA_VALIDATOR_MANAGER_ADDRESS as string | undefined)?.trim() || '';
+  if (typeof window === 'undefined') return envAddr || DEFAULT_VALIDATOR_MANAGER_ADDRESS;
+  return window.localStorage.getItem(STORAGE_VALIDATOR_MANAGER_KEY)?.trim() || envAddr || DEFAULT_VALIDATOR_MANAGER_ADDRESS;
 }
 
 export function saveValidatorManagerAddress(address: string): void {
@@ -130,18 +173,19 @@ export function saveValidatorManagerAddress(address: string): void {
   }
 }
 
+export const DEFAULT_DELEGATION_ADDRESS = '0xc5b708fAF468eCFB7De380F4ae5DB112065FfB7a';
 const STORAGE_DELEGATION_CONTRACT_KEY = 'tataservice_delegation_contract_address';
 
 export function getSavedDelegationAddress(): string {
   const envAddr = (import.meta.env.VITE_TATA_DELEGATION_ADDRESS as string | undefined)?.trim() || '';
-  if (typeof window === 'undefined') return envAddr;
+  if (typeof window === 'undefined') return envAddr || DEFAULT_DELEGATION_ADDRESS;
   const params = new URLSearchParams(window.location.search);
   const queryAddr = params.get('delegation')?.trim() || '';
   if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
     window.localStorage.setItem(STORAGE_DELEGATION_CONTRACT_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_DELEGATION_CONTRACT_KEY)?.trim() || envAddr;
+  return window.localStorage.getItem(STORAGE_DELEGATION_CONTRACT_KEY)?.trim() || envAddr || DEFAULT_DELEGATION_ADDRESS;
 }
 
 export function saveDelegationAddress(address: string): void {
@@ -154,3 +198,69 @@ export function saveDelegationAddress(address: string): void {
   }
 }
 
+export const PUBLIC_VALIDATOR_REQUIRED_USDT = 5500;
+const STORAGE_PUBLIC_VALIDATOR_KEY = 'himex_public_validator_registry_address';
+
+export function getSavedPublicValidatorAddress(): string {
+  const envAddr = (import.meta.env.VITE_HIMEX_PUBLIC_VALIDATOR_ADDRESS as string | undefined)?.trim() || '';
+  if (typeof window === 'undefined') return envAddr;
+  const params = new URLSearchParams(window.location.search);
+  const queryAddr = params.get('publicValidator')?.trim() || '';
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+    window.localStorage.setItem(STORAGE_PUBLIC_VALIDATOR_KEY, queryAddr);
+    return queryAddr;
+  }
+  return window.localStorage.getItem(STORAGE_PUBLIC_VALIDATOR_KEY)?.trim() || envAddr;
+}
+
+export function savePublicValidatorAddress(address: string): void {
+  if (typeof window === 'undefined') return;
+  const trimmed = address.trim();
+  if (trimmed) {
+    window.localStorage.setItem(STORAGE_PUBLIC_VALIDATOR_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(STORAGE_PUBLIC_VALIDATOR_KEY);
+  }
+}
+
+export const EMISSION_50Y_CONFIG = {
+  years: 50,
+  halvingYears: 5,
+  totalEras: 10,
+  blockTimeSeconds: 12,
+  blocksPerYear: 2_628_000,
+  halvingIntervalBlocks: 13_140_000,
+  totalBlocks50Y: 131_400_000,
+  poolCapHmx: 4_000_000_000,
+  totalLockedCapHmx: 8_000_000_000,
+  treasuryReserveHmx: 2_000_000_000,
+  era0BlockRewardHmx: '152.355786469794423837',
+  era0BlockRewardWei: '152355786469794423837',
+  geometricDenominator: 1023,
+} as const;
+
+export const EMISSION_VAULT_50Y_POOL_CAP_HMX = EMISSION_50Y_CONFIG.poolCapHmx;
+export const EMISSION_VAULT_50Y_YEARS = EMISSION_50Y_CONFIG.years;
+const STORAGE_EMISSION_VAULT_50Y_KEY = 'himex_emission_vault_50y_address';
+
+export function getSavedEmissionVault50YAddress(): string {
+  const envAddr = (import.meta.env.VITE_HIMEX_EMISSION_VAULT_50Y_ADDRESS as string | undefined)?.trim() || '';
+  if (typeof window === 'undefined') return envAddr;
+  const params = new URLSearchParams(window.location.search);
+  const queryAddr = params.get('vault50y')?.trim() || '';
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+    window.localStorage.setItem(STORAGE_EMISSION_VAULT_50Y_KEY, queryAddr);
+    return queryAddr;
+  }
+  return window.localStorage.getItem(STORAGE_EMISSION_VAULT_50Y_KEY)?.trim() || envAddr;
+}
+
+export function saveEmissionVault50YAddress(address: string): void {
+  if (typeof window === 'undefined') return;
+  const trimmed = address.trim();
+  if (trimmed) {
+    window.localStorage.setItem(STORAGE_EMISSION_VAULT_50Y_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(STORAGE_EMISSION_VAULT_50Y_KEY);
+  }
+}

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
@@ -8,9 +9,23 @@ import { pool } from './db/pool';
 import { ChainIndexer } from './indexer/chainIndexer';
 import { metricsRegistry } from './metrics/prometheus';
 import { createRpcGatewayRouter } from './rpc/gateway';
+import { getUpstreamHealthSummary } from './rpc/gethClient';
 import { createExplorerRouter } from './api/routes';
 import { createMiningRouter } from './api/miningRoutes';
 import { createAdminRouter } from './api/adminRoutes';
+
+function isLoopbackIp(ip: string | undefined): boolean {
+  if (!ip) return false;
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+function timingSafeBearerMatch(header: string | undefined, expected: string): boolean {
+  if (!header || !header.startsWith('Bearer ') || !expected) return false;
+  const provided = Buffer.from(header.slice(7).trim(), 'utf8');
+  const target = Buffer.from(expected, 'utf8');
+  if (provided.length !== target.length) return false;
+  return crypto.timingSafeEqual(provided, target);
+}
 
 async function bootstrap(): Promise<void> {
   await runMigrations();
@@ -42,10 +57,22 @@ async function bootstrap(): Promise<void> {
   const indexer = new ChainIndexer();
 
   app.get('/healthz', (_req, res) => {
-    res.json({ status: 'ok', chain: 'HIMEX Smart Chain', chainId: env.CHAIN_ID });
+    res.json({
+      status: 'ok',
+      chain: 'HIMEX Smart Chain',
+      chainId: env.CHAIN_ID,
+      failover: getUpstreamHealthSummary(),
+    });
   });
 
-  app.get('/metrics', async (_req, res) => {
+  app.get('/metrics', async (req, res) => {
+    const allowed =
+      (env.METRICS_TOKEN && timingSafeBearerMatch(req.headers.authorization, env.METRICS_TOKEN)) ||
+      (!env.METRICS_TOKEN && isLoopbackIp(req.socket.remoteAddress));
+    if (!allowed) {
+      res.status(403).json({ error: 'Metrics endpoint restricted to internal monitoring' });
+      return;
+    }
     res.set('Content-Type', metricsRegistry.contentType);
     res.end(await metricsRegistry.metrics());
   });

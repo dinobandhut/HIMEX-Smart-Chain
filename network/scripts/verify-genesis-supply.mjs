@@ -9,7 +9,7 @@ const genesisPath = path.join(rootDir, 'network/execution/genesis.json');
 const configPath = path.join(rootDir, 'network/consensus/config.yaml');
 
 const WEI_PER_TATA = 10n ** 18n;
-const EXPECTED_TOTAL_TATA = 1_000_000_000n;
+const EXPECTED_TOTAL_TATA = 10_000_000_000n;
 const EXPECTED_TOTAL_WEI = EXPECTED_TOTAL_TATA * WEI_PER_TATA;
 const EXPECTED_CHAIN_ID = 810161;
 
@@ -41,7 +41,7 @@ if (!configYaml.includes(`DEPOSIT_NETWORK_ID: ${EXPECTED_CHAIN_ID}`)) {
   throw new Error(`config.yaml missing DEPOSIT_NETWORK_ID: ${EXPECTED_CHAIN_ID}`);
 }
 
-// 4. Verify Exact 1,000,000,000 TATA Total Supply
+// 4. Verify Exact 10,000,000,000 HMX Total Supply
 let executionAllocWei = 0n;
 for (const [address, entry] of Object.entries(genesis.alloc || {})) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {

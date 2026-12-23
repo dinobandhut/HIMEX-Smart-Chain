@@ -32,19 +32,22 @@ services:
       - --http
       - --http.addr=0.0.0.0
       - --http.port=8545
-      - --http.vhosts=*
+      - --http.vhosts=localhost,127.0.0.1,geth
       - --http.api=eth,net,web3
       - --ws
       - --ws.addr=0.0.0.0
       - --ws.port=8546
       - --ws.api=eth,net,web3
+      - --ws.origins=localhost,127.0.0.1
       - --authrpc.addr=0.0.0.0
       - --authrpc.port=8551
-      - --authrpc.vhosts=*
+      - --authrpc.vhosts=localhost,127.0.0.1,geth
       - --authrpc.jwtsecret=/jwtsecret
       - --metrics
       - --metrics.addr=0.0.0.0
       - --metrics.port=6060
+      - --rpc.gascap=50000000
+      - --rpc.evmtimeout=5s
       - --rpc.txfeecap=0
     networks:
       - tata-net
@@ -155,11 +158,15 @@ services:
     environment:
       PORT: 4000
       CHAIN_ID: 810161
+      TOTAL_SUPPLY_TATA: ${TOTAL_SUPPLY_TATA:-10000000000}
       GETH_HTTP_RPC_URL: http://geth:8545
+      GETH_FALLBACK_RPC_URLS: ${GETH_FALLBACK_RPC_URLS:-}
       GETH_WS_RPC_URL: ws://geth:8546
       LIGHTHOUSE_BEACON_API_URL: http://lighthouse-bn:5052
+      LIGHTHOUSE_FALLBACK_BEACON_URLS: ${LIGHTHOUSE_FALLBACK_BEACON_URLS:-}
       DATABASE_URL: postgresql://${POSTGRES_USER:-tata_indexer}:${POSTGRES_PASSWORD:-CHANGE_ME_STRONG_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-tata_explorer}
       ADMIN_API_JWT_SECRET: ${ADMIN_API_JWT_SECRET:-CHANGE_ME_64_CHAR_RANDOM_HEX_SECRET}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       INDEXER_ENABLED: "true"
       MINER_CONTRACT_ADDRESS: ${MINER_CONTRACT_ADDRESS:-}

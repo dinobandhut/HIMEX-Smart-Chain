@@ -25,9 +25,9 @@ import {
 } from 'lucide-react';
 import { TATA_CHAIN_CONFIG, saveDelegationAddress } from '../config/chain';
 import {
-  TATA_VALIDATOR_DELEGATION_ABI,
-  TATA_VALIDATOR_DELEGATION_BYTECODE,
-} from '../contracts/tataValidatorDelegationArtifact';
+  HIMEX_VALIDATOR_DELEGATION_ABI,
+  HIMEX_VALIDATOR_DELEGATION_BYTECODE,
+} from '../contracts/himexValidatorDelegationArtifact';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import { shortHash } from './Formatters';
 
@@ -144,7 +144,7 @@ export function ValidatorDelegationModal({
         return;
       }
       if (!isAddress(targetAddr)) {
-        setMsg({ type: 'error', text: 'Enter a valid 42-character TataValidatorDelegation contract address.' });
+        setMsg({ type: 'error', text: 'Enter a valid 42-character HimexValidatorDelegation contract address.' });
         return;
       }
 
@@ -156,9 +156,9 @@ export function ValidatorDelegationModal({
         });
         const code = await provider.getCode(checksum);
         if (code === '0x') {
-          throw new Error('No TataValidatorDelegation contract deployed at this address.');
+          throw new Error('No HimexValidatorDelegation contract deployed at this address.');
         }
-        const contract = new Contract(checksum, TATA_VALIDATOR_DELEGATION_ABI, provider);
+        const contract = new Contract(checksum, HIMEX_VALIDATOR_DELEGATION_ABI, provider);
         const queryUser = walletAccount && isAddress(walletAccount) ? getAddress(walletAccount) : '0x0000000000000000000000000000000000000000';
 
         const [
@@ -206,7 +206,7 @@ export function ValidatorDelegationModal({
         setPosition(null);
         setMsg({
           type: 'error',
-          text: err instanceof Error ? err.message : 'Unable to query TataValidatorDelegation contract.',
+          text: err instanceof Error ? err.message : 'Unable to query HimexValidatorDelegation contract.',
         });
       } finally {
         setLoadingState(false);
@@ -243,10 +243,10 @@ export function ValidatorDelegationModal({
         throw new Error('Only the official owner wallet can deploy the shared Delegation Vault.');
       }
       const reserveWei = deployReserveTata.trim() ? parseEther(deployReserveTata.trim()) : 0n;
-      setMsg({ type: 'info', text: 'Confirm TataValidatorDelegation deployment in your wallet...' });
+      setMsg({ type: 'info', text: 'Confirm HimexValidatorDelegation deployment in your wallet...' });
       const factory = new ContractFactory(
-        TATA_VALIDATOR_DELEGATION_ABI,
-        TATA_VALIDATOR_DELEGATION_BYTECODE,
+        HIMEX_VALIDATOR_DELEGATION_ABI,
+        HIMEX_VALIDATOR_DELEGATION_BYTECODE,
         signer
       );
       const deployed = await factory.deploy(TATA_CHAIN_CONFIG.ownerAddress, { value: reserveWei });
@@ -273,14 +273,14 @@ export function ValidatorDelegationModal({
     fn: (contract: Contract) => Promise<{ hash: string; wait: (confirms?: number) => Promise<unknown> }>
   ) => {
     if (!delegationAddr || !isAddress(delegationAddr)) {
-      setMsg({ type: 'error', text: 'Load or deploy the TataValidatorDelegation contract first.' });
+      setMsg({ type: 'error', text: 'Load or deploy the HimexValidatorDelegation contract first.' });
       return;
     }
     setMsg(null);
     setBusy(true);
     try {
       const signer = await requireSigner();
-      const contract = new Contract(delegationAddr, TATA_VALIDATOR_DELEGATION_ABI, signer);
+      const contract = new Contract(delegationAddr, HIMEX_VALIDATOR_DELEGATION_ABI, signer);
       setMsg({ type: 'info', text: `Confirm ${actionLabel} in your wallet...` });
       const tx = await fn(contract);
       setMsg({ type: 'info', text: `${actionLabel} submitted (${shortHash(tx.hash)})...` });
@@ -492,7 +492,7 @@ export function ValidatorDelegationModal({
                   <div className="flex flex-col sm:flex-row sm:items-end gap-2">
                     <div className="flex-1">
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        TataValidatorDelegation Contract Address
+                        HimexValidatorDelegation Contract Address
                       </label>
                       <input
                         type="text"

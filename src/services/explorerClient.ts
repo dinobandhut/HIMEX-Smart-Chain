@@ -1,4 +1,5 @@
 import { Interface, JsonRpcProvider, formatEther, formatUnits, getAddress } from 'ethers';
+import { getSavedBackupRpcUrls } from '../config/chain';
 
 export interface ExplorerStats {
   chainName: string;
@@ -182,14 +183,52 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 }
 
+const clientRpcCooldownUntil = new Map<string, number>();
+const CLIENT_RPC_COOLDOWN_MS = 15_000;
+
 export class TataExplorerClient {
   constructor(
     public readonly apiUrl: string,
-    public readonly rpcUrl: string
+    public readonly rpcUrl: string,
+    public readonly backupRpcUrls: string[] = []
   ) {}
 
-  private getRpcProvider(): JsonRpcProvider {
-    return new JsonRpcProvider(this.rpcUrl, 810161, { staticNetwork: true });
+  private getCandidateRpcUrls(): string[] {
+    const saved = getSavedBackupRpcUrls();
+    const seen = new Set<string>();
+    const all: string[] = [];
+    for (const raw of [this.rpcUrl, ...this.backupRpcUrls, ...saved]) {
+      const clean = raw.trim().replace(/\/+$/, '');
+      if (!clean || seen.has(clean)) continue;
+      seen.add(clean);
+      all.push(clean);
+    }
+    const now = Date.now();
+    const healthy = all.filter((u) => (clientRpcCooldownUntil.get(u) ?? 0) <= now);
+    const cooling = all.filter((u) => (clientRpcCooldownUntil.get(u) ?? 0) > now);
+    return [...healthy, ...cooling];
+  }
+
+  private getRpcProvider(urlOverride?: string): JsonRpcProvider {
+    const url = urlOverride ?? this.getCandidateRpcUrls()[0] ?? this.rpcUrl;
+    return new JsonRpcProvider(url, 810161, { staticNetwork: true });
+  }
+
+  private async withRpcFailover<T>(fn: (provider: JsonRpcProvider) => Promise<T>): Promise<T> {
+    const candidates = this.getCandidateRpcUrls();
+    let lastError: unknown = new Error('No RPC endpoint configured');
+    for (const url of candidates) {
+      try {
+        const provider = this.getRpcProvider(url);
+        const result = await fn(provider);
+        clientRpcCooldownUntil.delete(url);
+        return result;
+      } catch (err) {
+        clientRpcCooldownUntil.set(url, Date.now() + CLIENT_RPC_COOLDOWN_MS);
+        lastError = err;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error('All RPC endpoints unreachable');
   }
 
   async getStats(): Promise<ExplorerStats> {
@@ -197,23 +236,24 @@ export class TataExplorerClient {
       const data = await fetchJson<Omit<ExplorerStats, 'source'>>(`${this.apiUrl}/stats`);
       return { ...data, source: 'indexer-api' };
     } catch {
-      const provider = this.getRpcProvider();
-      const [blockNum, feeData] = await Promise.all([provider.getBlockNumber(), provider.getFeeData()]);
-      return {
-        chainName: 'HIMEX Smart Chain',
-        symbol: 'HMX',
-        chainId: 810161,
-        totalSupplyTata: '1000000000',
-        latestBlock: blockNum,
-        finalizedBlock: 0,
-        justifiedEpoch: 0,
-        finalizedEpoch: 0,
-        totalTransactions: 0,
-        gasPriceWei: (feeData.gasPrice ?? 1000000000n).toString(),
-        activeValidators: 0,
-        totalStakedGwei: '0',
-        source: 'direct-rpc',
-      };
+      return this.withRpcFailover(async (provider) => {
+        const [blockNum, feeData] = await Promise.all([provider.getBlockNumber(), provider.getFeeData()]);
+        return {
+          chainName: 'HIMEX Smart Chain',
+          symbol: 'HMX',
+          chainId: 810161,
+          totalSupplyTata: '10000000000',
+          latestBlock: blockNum,
+          finalizedBlock: 0,
+          justifiedEpoch: 0,
+          finalizedEpoch: 0,
+          totalTransactions: 0,
+          gasPriceWei: (feeData.gasPrice ?? 1000000000n).toString(),
+          activeValidators: 0,
+          totalStakedGwei: '0',
+          source: 'direct-rpc',
+        };
+      });
     }
   }
 
@@ -222,26 +262,27 @@ export class TataExplorerClient {
       const res = await fetchJson<{ blocks: ExplorerBlock[] }>(`${this.apiUrl}/blocks?limit=${limit}`);
       return res.blocks;
     } catch {
-      const provider = this.getRpcProvider();
-      const head = await provider.getBlockNumber();
-      const count = Math.min(limit, head + 1);
-      const numbers = Array.from({ length: count }, (_, idx) => head - idx);
-      const rawBlocks = await Promise.all(numbers.map((n) => provider.getBlock(n, false)));
-      return rawBlocks
-        .filter((b): b is NonNullable<typeof b> => Boolean(b))
-        .map((b) => ({
-          number: b.number,
-          hash: b.hash ?? '0x',
-          parent_hash: b.parentHash,
-          timestamp: b.timestamp,
-          miner: b.miner,
-          gas_used: b.gasUsed.toString(),
-          gas_limit: b.gasLimit.toString(),
-          base_fee_per_gas: (b.baseFeePerGas ?? 0n).toString(),
-          tx_count: b.transactions.length,
-          state_root: b.stateRoot ?? undefined,
-          receipts_root: b.receiptsRoot ?? undefined,
-        }));
+      return this.withRpcFailover(async (provider) => {
+        const head = await provider.getBlockNumber();
+        const count = Math.min(limit, head + 1);
+        const numbers = Array.from({ length: count }, (_, idx) => head - idx);
+        const rawBlocks = await Promise.all(numbers.map((n) => provider.getBlock(n, false)));
+        return rawBlocks
+          .filter((b): b is NonNullable<typeof b> => Boolean(b))
+          .map((b) => ({
+            number: b.number,
+            hash: b.hash ?? '0x',
+            parent_hash: b.parentHash,
+            timestamp: b.timestamp,
+            miner: b.miner,
+            gas_used: b.gasUsed.toString(),
+            gas_limit: b.gasLimit.toString(),
+            base_fee_per_gas: (b.baseFeePerGas ?? 0n).toString(),
+            tx_count: b.transactions.length,
+            state_root: b.stateRoot ?? undefined,
+            receipts_root: b.receiptsRoot ?? undefined,
+          }));
+      });
     }
   }
 
@@ -251,38 +292,39 @@ export class TataExplorerClient {
         `${this.apiUrl}/blocks/${encodeURIComponent(identifier)}`
       );
     } catch {
-      const provider = this.getRpcProvider();
-      const blockTag = /^\d+$/.test(identifier) ? Number(identifier) : identifier;
-      const b = await provider.getBlock(blockTag, true);
-      if (!b) throw new Error('Block not found');
-      return {
-        block: {
-          number: b.number,
-          hash: b.hash ?? '0x',
-          parent_hash: b.parentHash,
-          timestamp: b.timestamp,
-          miner: b.miner,
-          gas_used: b.gasUsed.toString(),
-          gas_limit: b.gasLimit.toString(),
-          base_fee_per_gas: (b.baseFeePerGas ?? 0n).toString(),
-          tx_count: b.transactions.length,
-          state_root: b.stateRoot ?? undefined,
-          receipts_root: b.receiptsRoot ?? undefined,
-        },
-        transactions: b.prefetchedTransactions.map((tx, idx) => ({
-          hash: tx.hash,
-          block_number: b.number,
-          tx_index: idx,
-          from_address: tx.from,
-          to_address: tx.to,
-          value_wei: tx.value.toString(),
-          gas_used: tx.gasLimit.toString(),
-          effective_gas_price: (tx.gasPrice ?? 0n).toString(),
-          status: 1,
-          contract_address: null,
-          timestamp: b.timestamp,
-        })),
-      };
+      return this.withRpcFailover(async (provider) => {
+        const blockTag = /^\d+$/.test(identifier) ? Number(identifier) : identifier;
+        const b = await provider.getBlock(blockTag, true);
+        if (!b) throw new Error('Block not found');
+        return {
+          block: {
+            number: b.number,
+            hash: b.hash ?? '0x',
+            parent_hash: b.parentHash,
+            timestamp: b.timestamp,
+            miner: b.miner,
+            gas_used: b.gasUsed.toString(),
+            gas_limit: b.gasLimit.toString(),
+            base_fee_per_gas: (b.baseFeePerGas ?? 0n).toString(),
+            tx_count: b.transactions.length,
+            state_root: b.stateRoot ?? undefined,
+            receipts_root: b.receiptsRoot ?? undefined,
+          },
+          transactions: b.prefetchedTransactions.map((tx, idx) => ({
+            hash: tx.hash,
+            block_number: b.number,
+            tx_index: idx,
+            from_address: tx.from,
+            to_address: tx.to,
+            value_wei: tx.value.toString(),
+            gas_used: tx.gasLimit.toString(),
+            effective_gas_price: (tx.gasPrice ?? 0n).toString(),
+            status: 1,
+            contract_address: null,
+            timestamp: b.timestamp,
+          })),
+        };
+      });
     }
   }
 
@@ -299,40 +341,41 @@ export class TataExplorerClient {
         `${this.apiUrl}/transactions/${encodeURIComponent(hash)}`
       );
     } catch {
-      const provider = this.getRpcProvider();
-      const [tx, receipt] = await Promise.all([
-        provider.getTransaction(hash),
-        provider.getTransactionReceipt(hash),
-      ]);
-      if (!tx) throw new Error('Transaction not found');
-      const block = tx.blockNumber !== null ? await provider.getBlock(tx.blockNumber) : null;
-      return {
-        transaction: {
-          hash: tx.hash,
-          block_number: tx.blockNumber ?? 0,
-          tx_index: receipt?.index ?? 0,
-          from_address: tx.from,
-          to_address: tx.to,
-          value_wei: tx.value.toString(),
-          nonce: tx.nonce,
-          gas_limit: tx.gasLimit.toString(),
-          gas_used: (receipt?.gasUsed ?? 0n).toString(),
-          effective_gas_price: (receipt?.gasPrice ?? tx.gasPrice ?? 0n).toString(),
-          input_data: tx.data,
-          status: receipt?.status ?? 1,
-          contract_address: receipt?.contractAddress ?? null,
-          timestamp: block?.timestamp ?? 0,
-        },
-        logs: (receipt?.logs ?? []).map((l) => ({
-          log_index: l.index,
-          address: l.address,
-          topic0: l.topics[0] ?? null,
-          topic1: l.topics[1] ?? null,
-          topic2: l.topics[2] ?? null,
-          topic3: l.topics[3] ?? null,
-          data: l.data,
-        })),
-      };
+      return this.withRpcFailover(async (provider) => {
+        const [tx, receipt] = await Promise.all([
+          provider.getTransaction(hash),
+          provider.getTransactionReceipt(hash),
+        ]);
+        if (!tx) throw new Error('Transaction not found');
+        const block = tx.blockNumber !== null ? await provider.getBlock(tx.blockNumber) : null;
+        return {
+          transaction: {
+            hash: tx.hash,
+            block_number: tx.blockNumber ?? 0,
+            tx_index: receipt?.index ?? 0,
+            from_address: tx.from,
+            to_address: tx.to,
+            value_wei: tx.value.toString(),
+            nonce: tx.nonce,
+            gas_limit: tx.gasLimit.toString(),
+            gas_used: (receipt?.gasUsed ?? 0n).toString(),
+            effective_gas_price: (receipt?.gasPrice ?? tx.gasPrice ?? 0n).toString(),
+            input_data: tx.data,
+            status: receipt?.status ?? 1,
+            contract_address: receipt?.contractAddress ?? null,
+            timestamp: block?.timestamp ?? 0,
+          },
+          logs: (receipt?.logs ?? []).map((l) => ({
+            log_index: l.index,
+            address: l.address,
+            topic0: l.topics[0] ?? null,
+            topic1: l.topics[1] ?? null,
+            topic2: l.topics[2] ?? null,
+            topic3: l.topics[3] ?? null,
+            data: l.data,
+          })),
+        };
+      });
     }
   }
 
@@ -340,20 +383,21 @@ export class TataExplorerClient {
     try {
       return await fetchJson<AddressDetail>(`${this.apiUrl}/address/${encodeURIComponent(address)}`);
     } catch {
-      const provider = this.getRpcProvider();
-      const [bal, nonce, code] = await Promise.all([
-        provider.getBalance(address),
-        provider.getTransactionCount(address),
-        provider.getCode(address),
-      ]);
-      return {
-        address: address.toLowerCase(),
-        balanceWei: bal.toString(),
-        txCount: nonce,
-        isContract: code !== '0x',
-        verifiedContract: null,
-        transactions: [],
-      };
+      return this.withRpcFailover(async (provider) => {
+        const [bal, nonce, code] = await Promise.all([
+          provider.getBalance(address),
+          provider.getTransactionCount(address),
+          provider.getCode(address),
+        ]);
+        return {
+          address: address.toLowerCase(),
+          balanceWei: bal.toString(),
+          txCount: nonce,
+          isContract: code !== '0x',
+          verifiedContract: null,
+          transactions: [],
+        };
+      });
     }
   }
 
@@ -774,6 +818,60 @@ export class TataExplorerClient {
       for (const tx of deployTxs) {
         const receipt = await provider.getTransactionReceipt(tx.hash).catch(() => null);
         if (receipt?.contractAddress && (await isMatchingVault(receipt.contractAddress))) {
+          return getAddress(receipt.contractAddress);
+        }
+      }
+    } catch {
+      // ignore address lookup failure
+    }
+
+    return null;
+  }
+
+  async discoverPublicValidatorRegistry(ownerAddress: string): Promise<string | null> {
+    try {
+      const res = await fetchJson<{ address: string | null }>(`${this.apiUrl}/public-validator-registry`);
+      if (res.address) return getAddress(res.address);
+    } catch {
+      // Backend may not expose /public-validator-registry yet; fall back to direct tx scan
+    }
+
+    const provider = this.getRpcProvider();
+    const ownerLower = ownerAddress.toLowerCase();
+    const regIface = new Interface([
+      'function owner() view returns (address)',
+      'function requiredBondUsdt8() view returns (uint256)',
+      'function hmxPriceUsd8() view returns (uint256)',
+      'function requiredStakeWei() view returns (uint256)',
+    ]);
+
+    const isMatchingRegistry = async (addr: string): Promise<boolean> => {
+      try {
+        const checksum = getAddress(addr);
+        const [ownerHex, bondHex, priceHex, reqWeiHex] = await Promise.all([
+          provider.call({ to: checksum, data: regIface.encodeFunctionData('owner') }),
+          provider.call({ to: checksum, data: regIface.encodeFunctionData('requiredBondUsdt8') }),
+          provider.call({ to: checksum, data: regIface.encodeFunctionData('hmxPriceUsd8') }),
+          provider.call({ to: checksum, data: regIface.encodeFunctionData('requiredStakeWei') }),
+        ]);
+        const contractOwner = String(regIface.decodeFunctionResult('owner', ownerHex)[0]).toLowerCase();
+        regIface.decodeFunctionResult('requiredBondUsdt8', bondHex);
+        regIface.decodeFunctionResult('hmxPriceUsd8', priceHex);
+        regIface.decodeFunctionResult('requiredStakeWei', reqWeiHex);
+        return contractOwner === ownerLower;
+      } catch {
+        return false;
+      }
+    };
+
+    try {
+      const ownerDetail = await this.getAddressDetail(ownerLower);
+      const deployTxs = (ownerDetail.transactions ?? []).filter(
+        (tx) => tx.from_address?.toLowerCase() === ownerLower && !tx.to_address && tx.status === 1
+      );
+      for (const tx of deployTxs) {
+        const receipt = await provider.getTransactionReceipt(tx.hash).catch(() => null);
+        if (receipt?.contractAddress && (await isMatchingRegistry(receipt.contractAddress))) {
           return getAddress(receipt.contractAddress);
         }
       }

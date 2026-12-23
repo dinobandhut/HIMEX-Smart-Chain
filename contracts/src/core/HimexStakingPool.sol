@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-pragma solidity 0.8.24;
+pragma solidity ^0.8.24;
 
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IDepositContract} from "./DepositContract.sol";
 
-/// @title TataStakingPool
-/// @notice Non-custodial native TATA delegated staking pool & validator operator bond manager.
-///         - Preserves the 1,000,000,000 TATA fixed cap (no minting; rewards funded from reserve/fees).
-///         - Bridges delegation (any >= 1 TATA) with canonical Beacon DepositContract validator stakes.
-///         - Enforces 32,000 TATA operator bond capacity per validator cohort and slashing accounting.
-contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
+/// @title HimexStakingPool
+/// @notice Non-custodial native HMX delegated staking pool & validator operator bond manager.
+///         - Preserves the 10,000,000,000 HMX fixed cap (no minting; rewards funded from reserve/fees).
+///         - Bridges delegation (any >= 1 HMX) with canonical Beacon DepositContract validator stakes.
+///         - Enforces 32,000 HMX operator bond capacity per validator cohort and slashing accounting.
+contract HimexStakingPool is AccessControl, Pausable, ReentrancyGuard {
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
     bytes32 public constant REWARDS_DISTRIBUTOR_ROLE = keccak256("REWARDS_DISTRIBUTOR_ROLE");
     bytes32 public constant SLASHER_ROLE = keccak256("SLASHER_ROLE");
@@ -25,17 +25,17 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
     address public withdrawalVault;
 
     // Economic configuration (adjustable via governance within safe bounds)
-    uint256 public minDelegation = 1 ether; // 1 TATA
+    uint256 public minDelegation = 1 ether; // 1 HMX
     uint256 public beaconDepositAmount = 32 ether; // Canonical Lighthouse mainnet preset deposit
-    uint256 public requiredOperatorBond = 32_000 ether; // 32,000 TATA operator bond
+    uint256 public requiredOperatorBond = 32_000 ether; // 32,000 HMX operator bond
     uint256 public operatorFeeBps = 500; // 5.00% commission on rewards
     uint256 public unbondingPeriod = 7 days;
 
-    // Pool accounting (explicit tracking prevents forced ETH/TATA balance manipulation)
+    // Pool accounting (explicit tracking prevents forced ETH/HMX balance manipulation)
     uint256 public totalShares;
-    uint256 public liquidReserve; // Native TATA held in this contract ready for claims or validator deposits
-    uint256 public activeValidatorPrincipal; // Native TATA currently staked in Beacon DepositContract
-    uint256 public pendingWithdrawalsLocked; // Native TATA reserved for unbonding requests
+    uint256 public liquidReserve; // Native HMX held in this contract ready for claims or validator deposits
+    uint256 public activeValidatorPrincipal; // Native HMX currently staked in Beacon DepositContract
+    uint256 public pendingWithdrawalsLocked; // Native HMX reserved for unbonding requests
     uint256 public accumulatedProtocolFees;
 
     struct ValidatorOperator {
@@ -74,8 +74,8 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         address admin,
         address _depositContract
     ) {
-        require(admin != address(0), "TataStakingPool: zero admin");
-        require(_depositContract != address(0), "TataStakingPool: zero depositContract");
+        require(admin != address(0), "HimexStakingPool: zero admin");
+        require(_depositContract != address(0), "HimexStakingPool: zero depositContract");
 
         depositContract = IDepositContract(_depositContract);
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
@@ -83,23 +83,23 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         _grantRole(SLASHER_ROLE, admin);
     }
 
-    /// @notice Total managed native TATA backing delegator shares.
+    /// @notice Total managed native HMX backing delegator shares.
     function totalManagedAssets() public view returns (uint256) {
         return liquidReserve + activeValidatorPrincipal;
     }
 
-    /// @notice Converts a TATA amount to pool shares using virtual offset protection against inflation attacks.
+    /// @notice Converts an HMX amount to pool shares using virtual offset protection against inflation attacks.
     function previewDeposit(uint256 assets) public view returns (uint256) {
         return (assets * (totalShares + VIRTUAL_SHARES)) / (totalManagedAssets() + VIRTUAL_ASSETS);
     }
 
-    /// @notice Converts pool shares back to native TATA value.
+    /// @notice Converts pool shares back to native HMX value.
     function previewRedeem(uint256 shares) public view returns (uint256) {
         return (shares * (totalManagedAssets() + VIRTUAL_ASSETS)) / (totalShares + VIRTUAL_SHARES);
     }
 
     function setWithdrawalVault(address _vault) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        require(_vault != address(0), "TataStakingPool: zero vault");
+        require(_vault != address(0), "HimexStakingPool: zero vault");
         withdrawalVault = _vault;
         _grantRole(VAULT_ROLE, _vault);
         emit WithdrawalVaultUpdated(_vault);
@@ -111,9 +111,9 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         uint256 _operatorFeeBps,
         uint256 _unbondingPeriod
     ) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        require(_minDelegation >= 0.01 ether, "TataStakingPool: minDelegation too low");
-        require(_operatorFeeBps <= 2_500, "TataStakingPool: fee > 25%");
-        require(_unbondingPeriod <= 30 days, "TataStakingPool: unbonding > 30d");
+        require(_minDelegation >= 0.01 ether, "HimexStakingPool: minDelegation too low");
+        require(_operatorFeeBps <= 2_500, "HimexStakingPool: fee > 25%");
+        require(_unbondingPeriod <= 30 days, "HimexStakingPool: unbonding > 30d");
 
         minDelegation = _minDelegation;
         requiredOperatorBond = _requiredOperatorBond;
@@ -131,11 +131,11 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         _unpause();
     }
 
-    /// @notice Delegate native TATA into the staking pool and receive proportional shares.
+    /// @notice Delegate native HMX into the staking pool and receive proportional shares.
     function delegate() external payable whenNotPaused nonReentrant returns (uint256 shares) {
-        require(msg.value >= minDelegation, "TataStakingPool: below minimum delegation");
+        require(msg.value >= minDelegation, "HimexStakingPool: below minimum delegation");
         shares = previewDeposit(msg.value);
-        require(shares > 0, "TataStakingPool: zero shares");
+        require(shares > 0, "HimexStakingPool: zero shares");
 
         sharesOf[msg.sender] += shares;
         totalShares += shares;
@@ -144,14 +144,14 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         emit Delegated(msg.sender, msg.value, shares);
     }
 
-    /// @notice Burn shares and queue native TATA withdrawal after the unbonding period.
+    /// @notice Burn shares and queue native HMX withdrawal after the unbonding period.
     function requestUnstake(uint256 shares) external whenNotPaused nonReentrant returns (uint256 requestId) {
-        require(shares > 0, "TataStakingPool: zero shares");
-        require(sharesOf[msg.sender] >= shares, "TataStakingPool: insufficient shares");
+        require(shares > 0, "HimexStakingPool: zero shares");
+        require(sharesOf[msg.sender] >= shares, "HimexStakingPool: insufficient shares");
 
         uint256 assets = previewRedeem(shares);
-        require(assets > 0, "TataStakingPool: zero assets");
-        require(liquidReserve >= assets, "TataStakingPool: insufficient liquid reserve; wait for validator exit");
+        require(assets > 0, "HimexStakingPool: zero assets");
+        require(liquidReserve >= assets, "HimexStakingPool: insufficient liquid reserve; wait for validator exit");
 
         sharesOf[msg.sender] -= shares;
         totalShares -= shares;
@@ -170,26 +170,26 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         emit UnstakeRequested(requestId, msg.sender, shares, assets, unlockTime);
     }
 
-    /// @notice Claim matured native TATA after unbondingPeriod elapses.
+    /// @notice Claim matured native HMX after unbondingPeriod elapses.
     function claimUnstake(uint256 requestId) external nonReentrant {
         WithdrawalRequest storage req = withdrawalRequests[requestId];
-        require(req.owner == msg.sender, "TataStakingPool: not request owner");
-        require(!req.claimed, "TataStakingPool: already claimed");
-        require(block.timestamp >= req.unlockTime, "TataStakingPool: unbonding period active");
+        require(req.owner == msg.sender, "HimexStakingPool: not request owner");
+        require(!req.claimed, "HimexStakingPool: already claimed");
+        require(block.timestamp >= req.unlockTime, "HimexStakingPool: unbonding period active");
 
         uint256 amount = req.amount;
         req.claimed = true;
         pendingWithdrawalsLocked -= amount;
 
         (bool ok, ) = msg.sender.call{value: amount}("");
-        require(ok, "TataStakingPool: withdrawal transfer failed");
+        require(ok, "HimexStakingPool: withdrawal transfer failed");
 
         emit UnstakeClaimed(requestId, msg.sender, amount);
     }
 
-    /// @notice Deposit operator bond (default 32,000 TATA threshold per validator cohort).
+    /// @notice Deposit operator bond (default 32,000 HMX threshold per validator cohort).
     function depositOperatorBond() external payable onlyRole(OPERATOR_ROLE) whenNotPaused nonReentrant {
-        require(msg.value > 0, "TataStakingPool: zero bond");
+        require(msg.value > 0, "HimexStakingPool: zero bond");
         ValidatorOperator storage op = operators[msg.sender];
         op.registered = true;
         op.bondBalance += msg.value;
@@ -200,38 +200,38 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
     /// @notice Withdraw excess operator bond above active validator requirements.
     function withdrawOperatorBond(uint256 amount) external onlyRole(OPERATOR_ROLE) nonReentrant {
         ValidatorOperator storage op = operators[msg.sender];
-        require(op.bondBalance >= amount, "TataStakingPool: insufficient bond");
+        require(op.bondBalance >= amount, "HimexStakingPool: insufficient bond");
         uint256 minRequired = op.activeDepositsCount > 0 ? requiredOperatorBond : 0;
-        require(op.bondBalance - amount >= minRequired, "TataStakingPool: bond locked by active validators");
+        require(op.bondBalance - amount >= minRequired, "HimexStakingPool: bond locked by active validators");
 
         op.bondBalance -= amount;
         (bool ok, ) = msg.sender.call{value: amount}("");
-        require(ok, "TataStakingPool: bond transfer failed");
+        require(ok, "HimexStakingPool: bond transfer failed");
 
         emit OperatorBondWithdrawn(msg.sender, amount, op.bondBalance);
     }
 
-    /// @notice Fund a canonical Beacon Chain validator deposit using pooled TATA, enforcing 0x01 vault credentials.
+    /// @notice Fund a canonical Beacon Chain validator deposit using pooled HMX, enforcing 0x01 vault credentials.
     function launchValidator(
         bytes calldata pubkey,
         bytes calldata withdrawalCredentials,
         bytes calldata signature,
         bytes32 depositDataRoot
     ) external onlyRole(OPERATOR_ROLE) whenNotPaused nonReentrant {
-        require(withdrawalVault != address(0), "TataStakingPool: withdrawal vault unset");
-        require(pubkey.length == 48, "TataStakingPool: invalid pubkey");
-        require(withdrawalCredentials.length == 32, "TataStakingPool: invalid credentials");
+        require(withdrawalVault != address(0), "HimexStakingPool: withdrawal vault unset");
+        require(pubkey.length == 48, "HimexStakingPool: invalid pubkey");
+        require(withdrawalCredentials.length == 32, "HimexStakingPool: invalid credentials");
 
-        // Verify 0x01 execution withdrawal credentials match our immutable TataWithdrawalVault
+        // Verify 0x01 execution withdrawal credentials match our immutable HimexWithdrawalVault
         bytes32 expectedCreds = bytes32(uint256(0x01) << 248 | uint256(uint160(withdrawalVault)));
-        require(bytes32(withdrawalCredentials) == expectedCreds, "TataStakingPool: credentials must point to withdrawalVault");
+        require(bytes32(withdrawalCredentials) == expectedCreds, "HimexStakingPool: credentials must point to withdrawalVault");
 
         bytes32 pkHash = keccak256(pubkey);
-        require(validatorOwnerByPubkeyHash[pkHash] == address(0), "TataStakingPool: pubkey already registered");
+        require(validatorOwnerByPubkeyHash[pkHash] == address(0), "HimexStakingPool: pubkey already registered");
 
         ValidatorOperator storage op = operators[msg.sender];
-        require(op.bondBalance >= requiredOperatorBond, "TataStakingPool: insufficient 32,000 TATA operator bond");
-        require(liquidReserve >= beaconDepositAmount, "TataStakingPool: insufficient pooled liquidity");
+        require(op.bondBalance >= requiredOperatorBond, "HimexStakingPool: insufficient 32,000 HMX operator bond");
+        require(liquidReserve >= beaconDepositAmount, "HimexStakingPool: insufficient pooled liquidity");
 
         validatorOwnerByPubkeyHash[pkHash] = msg.sender;
         op.activeDepositsCount += 1;
@@ -248,21 +248,21 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         emit ValidatorLaunched(msg.sender, pubkey, beaconDepositAmount);
     }
 
-    /// @notice Fund staking rewards from the pre-allocated 240M TATA Staking Reserve.
+    /// @notice Fund staking rewards from the pre-allocated HMX Staking Reserve.
     function distributeRewards() external payable onlyRole(REWARDS_DISTRIBUTOR_ROLE) whenNotPaused nonReentrant {
-        require(msg.value > 0, "TataStakingPool: zero reward");
+        require(msg.value > 0, "HimexStakingPool: zero reward");
         _creditRewards(msg.value);
     }
 
-    /// @notice Receive swept validator exits and execution rewards from TataWithdrawalVault.
+    /// @notice Receive swept validator exits and execution rewards from HimexWithdrawalVault.
     function receiveVaultProceeds(uint256 principalReturned, uint256 rewardsEarned)
         external
         payable
         onlyRole(VAULT_ROLE)
         nonReentrant
     {
-        require(msg.value == principalReturned + rewardsEarned, "TataStakingPool: value mismatch");
-        require(principalReturned <= activeValidatorPrincipal, "TataStakingPool: principal exceeds active");
+        require(msg.value == principalReturned + rewardsEarned, "HimexStakingPool: value mismatch");
+        require(principalReturned <= activeValidatorPrincipal, "HimexStakingPool: principal exceeds active");
 
         if (principalReturned > 0) {
             activeValidatorPrincipal -= principalReturned;
@@ -281,7 +281,7 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
         onlyRole(SLASHER_ROLE)
         nonReentrant
     {
-        require(totalLoss > 0, "TataStakingPool: zero loss");
+        require(totalLoss > 0, "HimexStakingPool: zero loss");
         ValidatorOperator storage op = operators[operator];
         uint256 bondSlashed = totalLoss <= op.bondBalance ? totalLoss : op.bondBalance;
         op.bondBalance -= bondSlashed;
@@ -299,11 +299,11 @@ contract TataStakingPool is AccessControl, Pausable, ReentrancyGuard {
     }
 
     function withdrawProtocolFees(address recipient, uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE) nonReentrant {
-        require(recipient != address(0), "TataStakingPool: zero recipient");
-        require(amount <= accumulatedProtocolFees, "TataStakingPool: exceeds fees");
+        require(recipient != address(0), "HimexStakingPool: zero recipient");
+        require(amount <= accumulatedProtocolFees, "HimexStakingPool: exceeds fees");
         accumulatedProtocolFees -= amount;
         (bool ok, ) = recipient.call{value: amount}("");
-        require(ok, "TataStakingPool: fee transfer failed");
+        require(ok, "HimexStakingPool: fee transfer failed");
     }
 
     function _creditRewards(uint256 amount) internal {

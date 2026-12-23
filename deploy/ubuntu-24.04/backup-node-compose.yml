@@ -1,0 +1,155 @@
+# HIMEX Smart Chain — Secondary / Backup Node Stack (High Availability)
+# Run this on a 2nd independent VPS (different provider/region) so the blockchain,
+# RPC, and Explorer remain online if the primary server goes down.
+#
+# CRITICAL SLASHING SAFETY:
+#   NEVER run the same active validator keystore on two servers simultaneously!
+#   Give each independent server its own distinct EIP-2335 validator keys registered
+#   via DepositContract (0x4c63018CFaD35142a42A857Ee79eD9151ded019A).
+#
+# Required env vars on backup VPS:
+#   PRIMARY_GETH_ENODE=enode://<PUBKEY>@<PRIMARY_VPS_IP>:30303
+#   PRIMARY_BEACON_BOOTNODE=enr:-...
+#   POSTGRES_PASSWORD=<STRONG_RANDOM_PASSWORD>
+#   ADMIN_API_JWT_SECRET=<64_CHAR_RANDOM_HEX>
+
+services:
+  geth-init:
+    image: ethereum/client-go:v1.14.12
+    container_name: himex-backup-geth-init
+    volumes:
+      - ./data/geth:/root/.ethereum
+      - ./network/execution/genesis.json:/genesis.json:ro
+    entrypoint: ["/bin/sh", "-c", "[ -d /root/.ethereum/geth/chaindata ] && exit 0 || exec geth init --state.scheme=path --datadir=/root/.ethereum /genesis.json"]
+    restart: "no"
+
+  geth:
+    image: ethereum/client-go:v1.14.12
+    container_name: himex-backup-geth
+    depends_on:
+      geth-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    volumes:
+      - ./data/geth:/root/.ethereum
+      - ./data/jwt/jwtsecret:/jwtsecret:ro
+    ports:
+      - "30303:30303/tcp"
+      - "30303:30303/udp"
+      - "127.0.0.1:8545:8545"
+      - "127.0.0.1:8546:8546"
+    command:
+      - --datadir=/root/.ethereum
+      - --networkid=810161
+      - --syncmode=full
+      - --gcmode=archive
+      - --state.scheme=path
+      - --bootnodes=${PRIMARY_GETH_ENODE}
+      - --http
+      - --http.addr=0.0.0.0
+      - --http.port=8545
+      - --http.vhosts=localhost,127.0.0.1,geth
+      - --http.api=eth,net,web3
+      - --ws
+      - --ws.addr=0.0.0.0
+      - --ws.port=8546
+      - --ws.api=eth,net,web3
+      - --ws.origins=localhost,127.0.0.1
+      - --authrpc.addr=0.0.0.0
+      - --authrpc.port=8551
+      - --authrpc.vhosts=localhost,127.0.0.1,geth
+      - --authrpc.jwtsecret=/jwtsecret
+      - --rpc.gascap=50000000
+      - --rpc.evmtimeout=5s
+      - --rpc.txfeecap=0
+    networks:
+      - himex-backup-net
+    healthcheck:
+      test: ["CMD", "geth", "attach", "--exec", "eth.blockNumber", "http://127.0.0.1:8545"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  lighthouse-bn:
+    image: sigp/lighthouse:v6.0.1
+    container_name: himex-backup-lighthouse-bn
+    depends_on:
+      geth:
+        condition: service_healthy
+    restart: unless-stopped
+    volumes:
+      - ./data/lighthouse-bn:/root/.lighthouse
+      - ./network/consensus:/consensus:ro
+      - ./data/jwt/jwtsecret:/jwtsecret:ro
+    ports:
+      - "9000:9000/tcp"
+      - "9000:9000/udp"
+      - "127.0.0.1:5052:5052"
+    command:
+      - lighthouse
+      - bn
+      - --datadir=/root/.lighthouse
+      - --testnet-dir=/consensus
+      - --boot-nodes=${PRIMARY_BEACON_BOOTNODE}
+      - --execution-endpoint=http://geth:8551
+      - --execution-jwt=/jwtsecret
+      - --http
+      - --http-address=0.0.0.0
+      - --http-port=5052
+      - --subscribe-all-subnets
+      - --validator-monitor-auto
+    networks:
+      - himex-backup-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: himex-backup-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tata_explorer}
+      POSTGRES_USER: ${POSTGRES_USER:-tata_indexer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - himex-backup-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tata_indexer} -d ${POSTGRES_DB:-tata_explorer}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  explorer-api:
+    build:
+      context: ./backend
+    container_name: himex-backup-explorer-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      geth:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      CHAIN_ID: 810161
+      TOTAL_SUPPLY_TATA: ${TOTAL_SUPPLY_TATA:-10000000000}
+      GETH_HTTP_RPC_URL: http://geth:8545
+      GETH_WS_RPC_URL: ws://geth:8546
+      LIGHTHOUSE_BEACON_API_URL: http://lighthouse-bn:5052
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tata_indexer}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tata_explorer}
+      ADMIN_API_JWT_SECRET: ${ADMIN_API_JWT_SECRET:?Set a 32+ char random ADMIN_API_JWT_SECRET}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://himex.duckdns.org,https://explorerhimex.duckdns.org}
+      INDEXER_ENABLED: "true"
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks:
+      - himex-backup-net
+
+networks:
+  himex-backup-net:
+    driver: bridge

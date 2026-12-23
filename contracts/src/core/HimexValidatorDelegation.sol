@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.24;
 
-/// @title TataValidatorDelegation
-/// @notice Per-validator native TATA delegation vault for TataService Blockchain (Chain ID 810161).
+/// @title HimexValidatorDelegation
+/// @notice Per-validator native HMX delegation vault for HIMEX Smart Chain (Chain ID 810161).
 ///         Supports Staking, Coin Add, Renewal (auto-compound + term renewal), Unstaking, and Claiming.
-///         Preserves the fixed 1,000,000,000 TATA cap: staking rewards are paid strictly from funded reserve.
-contract TataValidatorDelegation {
+///         Preserves the fixed 10,000,000,000 HMX cap: staking rewards are paid strictly from funded reserve.
+contract HimexValidatorDelegation {
     struct DelegationPosition {
         uint256 stakedWei;
         uint256 unclaimedRewardsWei;
@@ -62,17 +62,17 @@ contract TataValidatorDelegation {
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     modifier onlyOwner() {
-        require(msg.sender == owner, "TataDelegation: only owner permitted");
+        require(msg.sender == owner, "HimexDelegation: only owner permitted");
         _;
     }
 
     modifier whenNotPaused() {
-        require(!paused, "TataDelegation: pool paused");
+        require(!paused, "HimexDelegation: pool paused");
         _;
     }
 
     modifier nonReentrant() {
-        require(_locked == 1, "TataDelegation: reentrant call");
+        require(_locked == 1, "HimexDelegation: reentrant call");
         _locked = 2;
         _;
         _locked = 1;
@@ -94,13 +94,13 @@ contract TataValidatorDelegation {
     }
 
     function fundRewardReserve() external payable {
-        require(msg.value > 0, "TataDelegation: zero amount");
+        require(msg.value > 0, "HimexDelegation: zero amount");
         rewardReserveWei += msg.value;
         emit RewardReserveFunded(msg.sender, msg.value, rewardReserveWei);
     }
 
     function stake(uint256 validatorIndex, string calldata pubkey) external payable whenNotPaused {
-        require(msg.value >= minStakeWei, "TataDelegation: below minimum stake");
+        require(msg.value >= minStakeWei, "HimexDelegation: below minimum stake");
 
         _accrueRewards(validatorIndex, msg.sender);
         DelegationPosition storage pos = _positions[validatorIndex][msg.sender];
@@ -126,9 +126,9 @@ contract TataValidatorDelegation {
     }
 
     function addCoin(uint256 validatorIndex) external payable whenNotPaused {
-        require(msg.value > 0, "TataDelegation: zero coin amount");
+        require(msg.value > 0, "HimexDelegation: zero coin amount");
         DelegationPosition storage pos = _positions[validatorIndex][msg.sender];
-        require(pos.stakedWei > 0, "TataDelegation: stake first before adding coins");
+        require(pos.stakedWei > 0, "HimexDelegation: stake first before adding coins");
 
         _accrueRewards(validatorIndex, msg.sender);
         pos.stakedWei += msg.value;
@@ -140,7 +140,7 @@ contract TataValidatorDelegation {
 
     function renewStake(uint256 validatorIndex) external whenNotPaused {
         DelegationPosition storage pos = _positions[validatorIndex][msg.sender];
-        require(pos.stakedWei > 0, "TataDelegation: no active stake to renew");
+        require(pos.stakedWei > 0, "HimexDelegation: no active stake to renew");
 
         _accrueRewards(validatorIndex, msg.sender);
 
@@ -164,7 +164,7 @@ contract TataValidatorDelegation {
 
     function unstake(uint256 validatorIndex, uint256 amountWei) external {
         DelegationPosition storage pos = _positions[validatorIndex][msg.sender];
-        require(amountWei > 0 && amountWei <= pos.stakedWei, "TataDelegation: invalid unstake amount");
+        require(amountWei > 0 && amountWei <= pos.stakedWei, "HimexDelegation: invalid unstake amount");
 
         _accrueRewards(validatorIndex, msg.sender);
 
@@ -188,8 +188,8 @@ contract TataValidatorDelegation {
         _accrueRewards(validatorIndex, msg.sender);
         DelegationPosition storage pos = _positions[validatorIndex][msg.sender];
         uint256 owed = pos.unclaimedRewardsWei;
-        require(owed > 0, "TataDelegation: no rewards accrued");
-        require(rewardReserveWei > 0, "TataDelegation: reward reserve empty");
+        require(owed > 0, "HimexDelegation: no rewards accrued");
+        require(rewardReserveWei > 0, "HimexDelegation: reward reserve empty");
 
         uint256 payout = owed <= rewardReserveWei ? owed : rewardReserveWei;
         pos.unclaimedRewardsWei -= payout;
@@ -197,14 +197,14 @@ contract TataValidatorDelegation {
 
         emit Claimed(validatorIndex, msg.sender, payout, 0);
         (bool ok, ) = payable(msg.sender).call{value: payout}("");
-        require(ok, "TataDelegation: reward transfer failed");
+        require(ok, "HimexDelegation: reward transfer failed");
     }
 
     function claimUnstaked(uint256 validatorIndex) external nonReentrant {
         DelegationPosition storage pos = _positions[validatorIndex][msg.sender];
         uint256 amount = pos.pendingUnstakeWei;
-        require(amount > 0, "TataDelegation: no unstaked TATA to claim");
-        require(block.timestamp >= pos.unstakeUnlockAt, "TataDelegation: unbonding still active");
+        require(amount > 0, "HimexDelegation: no unstaked HMX to claim");
+        require(block.timestamp >= pos.unstakeUnlockAt, "HimexDelegation: unbonding still active");
 
         pos.pendingUnstakeWei = 0;
         pos.unstakeUnlockAt = 0;
@@ -212,7 +212,7 @@ contract TataValidatorDelegation {
 
         emit Claimed(validatorIndex, msg.sender, 0, amount);
         (bool ok, ) = payable(msg.sender).call{value: amount}("");
-        require(ok, "TataDelegation: unstake transfer failed");
+        require(ok, "HimexDelegation: unstake transfer failed");
     }
 
     function claimAll(uint256 validatorIndex) external nonReentrant {
@@ -237,11 +237,11 @@ contract TataValidatorDelegation {
         }
 
         uint256 totalPayout = rewardPaid + unstakePaid;
-        require(totalPayout > 0, "TataDelegation: nothing claimable yet");
+        require(totalPayout > 0, "HimexDelegation: nothing claimable yet");
 
         emit Claimed(validatorIndex, msg.sender, rewardPaid, unstakePaid);
         (bool ok, ) = payable(msg.sender).call{value: totalPayout}("");
-        require(ok, "TataDelegation: claim transfer failed");
+        require(ok, "HimexDelegation: claim transfer failed");
     }
 
     function pendingReward(uint256 validatorIndex, address user) public view returns (uint256) {
@@ -281,10 +281,10 @@ contract TataValidatorDelegation {
         uint256 _renewalTermSeconds,
         uint256 _unbondingSeconds
     ) external onlyOwner {
-        require(_minStakeWei >= 0.01 ether, "TataDelegation: min stake too low");
-        require(_aprBps <= 10_000, "TataDelegation: APR > 100%");
-        require(_renewalTermSeconds >= 1 days && _renewalTermSeconds <= 365 days, "TataDelegation: invalid term");
-        require(_unbondingSeconds <= 30 days, "TataDelegation: unbonding > 30d");
+        require(_minStakeWei >= 0.01 ether, "HimexDelegation: min stake too low");
+        require(_aprBps <= 10_000, "HimexDelegation: APR > 100%");
+        require(_renewalTermSeconds >= 1 days && _renewalTermSeconds <= 365 days, "HimexDelegation: invalid term");
+        require(_unbondingSeconds <= 30 days, "HimexDelegation: unbonding > 30d");
 
         minStakeWei = _minStakeWei;
         aprBps = _aprBps;
@@ -300,16 +300,16 @@ contract TataValidatorDelegation {
     }
 
     function withdrawExcessRewardReserve(uint256 amountWei, address payable to) external onlyOwner nonReentrant {
-        require(amountWei > 0 && amountWei <= rewardReserveWei, "TataDelegation: exceeds reward reserve");
+        require(amountWei > 0 && amountWei <= rewardReserveWei, "HimexDelegation: exceeds reward reserve");
         address payable recipient = to != address(0) ? to : payable(owner);
         rewardReserveWei -= amountWei;
         emit ExcessReserveWithdrawn(recipient, amountWei);
         (bool ok, ) = recipient.call{value: amountWei}("");
-        require(ok, "TataDelegation: withdraw failed");
+        require(ok, "HimexDelegation: withdraw failed");
     }
 
     function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "TataDelegation: zero owner");
+        require(newOwner != address(0), "HimexDelegation: zero owner");
         emit OwnershipTransferred(owner, newOwner);
         owner = newOwner;
     }

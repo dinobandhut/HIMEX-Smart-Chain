@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.24;
 
-/// @title TataValidatorManager
-/// @notice Owner-restricted on-chain validator registry & stake manager for TataService Blockchain (Chain ID 810161).
+/// @title HimexValidatorManager
+/// @notice Owner-restricted on-chain validator registry & stake manager for HIMEX Smart Chain (Chain ID 810161).
 ///         Only the designated owner wallet can create, edit, add/withdraw stake, or delete validators.
-contract TataValidatorManager {
+contract HimexValidatorManager {
     struct ManagedValidator {
         uint256 id;
         string name;
@@ -46,12 +46,12 @@ contract TataValidatorManager {
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     modifier onlyOwner() {
-        require(msg.sender == owner, "TataValidatorManager: only owner permitted");
+        require(msg.sender == owner, "HimexValidatorManager: only owner permitted");
         _;
     }
 
     modifier nonReentrant() {
-        require(_locked == 1, "TataValidatorManager: reentrant call");
+        require(_locked == 1, "HimexValidatorManager: reentrant call");
         _locked = 2;
         _;
         _locked = 1;
@@ -67,9 +67,9 @@ contract TataValidatorManager {
         string calldata blsPubkey,
         uint256 commissionBps
     ) external payable onlyOwner returns (uint256 validatorId) {
-        require(bytes(name).length > 0 && bytes(name).length <= 64, "TataValidatorManager: invalid name");
-        require(operator != address(0), "TataValidatorManager: zero operator");
-        require(commissionBps <= 5000, "TataValidatorManager: commission > 50%");
+        require(bytes(name).length > 0 && bytes(name).length <= 64, "HimexValidatorManager: invalid name");
+        require(operator != address(0), "HimexValidatorManager: zero operator");
+        require(commissionBps <= 5000, "HimexValidatorManager: commission > 50%");
 
         validatorId = nextValidatorId++;
         validators[validatorId] = ManagedValidator({
@@ -99,10 +99,10 @@ contract TataValidatorManager {
         bool active
     ) external onlyOwner {
         ManagedValidator storage v = validators[validatorId];
-        require(v.id != 0 && !v.deleted, "TataValidatorManager: validator not found");
-        require(bytes(name).length > 0 && bytes(name).length <= 64, "TataValidatorManager: invalid name");
-        require(operator != address(0), "TataValidatorManager: zero operator");
-        require(commissionBps <= 5000, "TataValidatorManager: commission > 50%");
+        require(v.id != 0 && !v.deleted, "HimexValidatorManager: validator not found");
+        require(bytes(name).length > 0 && bytes(name).length <= 64, "HimexValidatorManager: invalid name");
+        require(operator != address(0), "HimexValidatorManager: zero operator");
+        require(commissionBps <= 5000, "HimexValidatorManager: commission > 50%");
 
         v.name = name;
         v.operator = operator;
@@ -115,9 +115,9 @@ contract TataValidatorManager {
     }
 
     function addValidatorStake(uint256 validatorId) external payable onlyOwner {
-        require(msg.value > 0, "TataValidatorManager: zero stake");
+        require(msg.value > 0, "HimexValidatorManager: zero stake");
         ManagedValidator storage v = validators[validatorId];
-        require(v.id != 0 && !v.deleted, "TataValidatorManager: validator not found");
+        require(v.id != 0 && !v.deleted, "HimexValidatorManager: validator not found");
 
         v.stakedWei += msg.value;
         v.updatedAt = block.timestamp;
@@ -132,8 +132,8 @@ contract TataValidatorManager {
         address payable to
     ) external onlyOwner nonReentrant {
         ManagedValidator storage v = validators[validatorId];
-        require(v.id != 0 && !v.deleted, "TataValidatorManager: validator not found");
-        require(amountWei > 0 && amountWei <= v.stakedWei, "TataValidatorManager: invalid withdraw amount");
+        require(v.id != 0 && !v.deleted, "HimexValidatorManager: validator not found");
+        require(amountWei > 0 && amountWei <= v.stakedWei, "HimexValidatorManager: invalid withdraw amount");
 
         address payable recipient = to != address(0) ? to : payable(owner);
         v.stakedWei -= amountWei;
@@ -142,12 +142,12 @@ contract TataValidatorManager {
 
         emit ValidatorWithdrawn(validatorId, recipient, amountWei, v.stakedWei);
         (bool ok, ) = recipient.call{value: amountWei}("");
-        require(ok, "TataValidatorManager: withdraw transfer failed");
+        require(ok, "HimexValidatorManager: withdraw transfer failed");
     }
 
     function deleteValidator(uint256 validatorId, address payable refundTo) external onlyOwner nonReentrant {
         ManagedValidator storage v = validators[validatorId];
-        require(v.id != 0 && !v.deleted, "TataValidatorManager: validator not found");
+        require(v.id != 0 && !v.deleted, "HimexValidatorManager: validator not found");
 
         uint256 refund = v.stakedWei;
         address payable recipient = refundTo != address(0) ? refundTo : payable(owner);
@@ -162,12 +162,12 @@ contract TataValidatorManager {
 
         if (refund > 0) {
             (bool ok, ) = recipient.call{value: refund}("");
-            require(ok, "TataValidatorManager: refund transfer failed");
+            require(ok, "HimexValidatorManager: refund transfer failed");
         }
     }
 
     function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "TataValidatorManager: zero owner");
+        require(newOwner != address(0), "HimexValidatorManager: zero owner");
         emit OwnershipTransferred(owner, newOwner);
         owner = newOwner;
     }
