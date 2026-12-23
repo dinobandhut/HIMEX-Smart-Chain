@@ -62,7 +62,7 @@ import {
   ValidatorDelegationModal,
 } from './ValidatorDelegationModal';
 import { ValidatorNodeModal } from './ValidatorNodeModal';
-import { EmissionVault50YCard } from './EmissionVault50YCard';
+import { EmissionVault300YCard } from './EmissionVault300YCard';
 import { EthereumProvider } from '../hooks/useMetaMask';
 
 export function ContractsView({
@@ -2776,8 +2776,8 @@ export function ValidatorsView({
         )}
       </div>
 
-      {/* 50-Year, 12s-Block, 5-Year-Halving Emission Vault (4B Validator + 4B Mining) */}
-      <EmissionVault50YCard
+      {/* 300-Year, 12s-Block, 3-Year-Halving Emission Vault (4B Validator + 4B Mining) */}
+      <EmissionVault300YCard
         rpcUrl={effectiveRpcUrl}
         delegationTargetAddr={delegationAddr}
         walletAccount={walletAccount}

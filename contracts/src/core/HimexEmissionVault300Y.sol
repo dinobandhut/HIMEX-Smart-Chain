@@ -2,30 +2,31 @@
 pragma solidity ^0.8.24;
 
 /**
- * @title HimexEmissionVault50Y
- * @notice Immutable 50-year, 12-second-block, 5-year-halving emission vault
+ * @title HimexEmissionVault300Y
+ * @notice Immutable 300-year, 12-second-block, 3-year-halving emission vault
  *         for HIMEX Smart Chain (HMX, Chain ID 810161).
  *
  *         Fixed Supply Split (Total Supply: 10,000,000,000 HMX):
- *         - PoS Validator Pool : 4,000,000,000 HMX (40%) over 50 years (10 halving eras of 5 years)
- *         - PoW Mining Pool    : 4,000,000,000 HMX (40%) over 50 years (10 halving eras of 5 years)
+ *         - PoS Validator Pool : 4,000,000,000 HMX (40%) over 300 years (100 halving eras of 3 years)
+ *         - PoW Mining Pool    : 4,000,000,000 HMX (40%) over 300 years (100 halving eras of 3 years)
  *         - Treasury/Ecosystem : 2,000,000,000 HMX (20%) kept outside this vault
  *
- *         12-Second Block & Halving Math (Exact integer geometric curve, 1023 denominator):
+ *         12-Second Block & 3-Year Halving Math (Exact uint256 geometric curve, denom = 2^100 - 1):
  *         - BLOCK_TIME_SECONDS      = 12 s
  *         - BLOCKS_PER_YEAR         = 2,628,000 blocks
- *         - HALVING_INTERVAL        = 5 years (157,680,000 s = 13,140,000 blocks)
- *         - TOTAL_ERAS              = 10 eras (50 years = 131,400,000 blocks)
- *         - Era 0 (Y1-Y5)  budget   = 4B * 512 / 1023 = 2,001,955,034.21 HMX (~152.3558 HMX / 12s block)
- *         - Era 1 (Y6-Y10) budget   = 1/2 of Era 0     = 1,000,977,517.11 HMX (~76.1779  HMX / 12s block)
- *         - ... halves by 1/2 every 5 years ...
- *         - Era 9 (Y46-Y50) budget  = 4B * 1 / 1023    =     3,910,068.43 HMX (~0.2976   HMX / 12s block)
+ *         - HALVING_INTERVAL        = 3 years (94,608,000 s = 7,884,000 blocks)
+ *         - TOTAL_ERAS              = 100 eras (300 years = 788,400,000 blocks)
+ *         - Era 0 (Y1-Y3)   budget  = 2,000,000,000 HMX (~253.6783 HMX / 12s block)
+ *         - Era 1 (Y4-Y6)   budget  = 1,000,000,000 HMX (~126.8392 HMX / 12s block)
+ *         - ... halves by 1/2 every 3 years ...
+ *         - Era 9 (Y28-Y30) budget  =     3,906,250 HMX (~0.4955   HMX / 12s block)
+ *         - Dust across all 100 eras: 33 wei out of 4B HMX (fits safely in uint256, zero overflow).
  *
  *         Future Scaling Guarantee (Validators & Miners Growth):
  *         - Emission caps depend strictly on elapsed time (NOT validator count or miner count).
  *         - As more validators or miners join in the future, the fixed pool emission per 12s block
  *           is shared proportionally among active participants — ensuring neither 4B pool ever
- *           depletes early or inflates supply.
+ *           inflates total supply or depletes early.
  *
  *         Security Guarantees:
  *         - Zero external imports (standalone Cancun-compatible Solidity ^0.8.24).
@@ -35,7 +36,7 @@ pragma solidity ^0.8.24;
  *           even if the operator server is offline.
  *         - Target contract updates require a 7-day timelock and reject EOA wallets.
  */
-contract HimexEmissionVault50Y {
+contract HimexEmissionVault300Y {
     enum Pool {
         Validator,
         Mining
@@ -51,16 +52,16 @@ contract HimexEmissionVault50Y {
     }
 
     uint256 public constant BLOCK_TIME_SECONDS = 12;
-    uint256 public constant YEARS_COUNT = 50;
-    uint256 public constant HALVING_YEARS = 5;
-    uint256 public constant TOTAL_ERAS = 10; // 50 / 5
-    uint256 public constant GEOMETRIC_DENOMINATOR = 1023; // (2^10) - 1
+    uint256 public constant YEARS_COUNT = 300;
+    uint256 public constant HALVING_YEARS = 3;
+    uint256 public constant TOTAL_ERAS = 100; // 300 / 3
+    uint256 public constant GEOMETRIC_DENOMINATOR = (uint256(1) << 100) - 1; // (2^100) - 1
 
-    uint256 public constant LOCK_DURATION = 50 * 365 days; // 1,576,800,000 seconds
-    uint256 public constant HALVING_INTERVAL = 5 * 365 days; // 157,680,000 seconds
+    uint256 public constant LOCK_DURATION = 300 * 365 days; // 9,460,800,000 seconds
+    uint256 public constant HALVING_INTERVAL = 3 * 365 days; // 94,608,000 seconds
     uint256 public constant BLOCKS_PER_YEAR = 365 days / BLOCK_TIME_SECONDS; // 2,628,000 blocks
-    uint256 public constant HALVING_INTERVAL_BLOCKS = HALVING_INTERVAL / BLOCK_TIME_SECONDS; // 13,140,000 blocks
-    uint256 public constant TOTAL_BLOCKS_50Y = LOCK_DURATION / BLOCK_TIME_SECONDS; // 131,400,000 blocks
+    uint256 public constant HALVING_INTERVAL_BLOCKS = HALVING_INTERVAL / BLOCK_TIME_SECONDS; // 7,884,000 blocks
+    uint256 public constant TOTAL_BLOCKS_300Y = LOCK_DURATION / BLOCK_TIME_SECONDS; // 788,400,000 blocks
 
     uint256 public constant MAX_POOL_ALLOCATION = 4_000_000_000 ether; // 4B HMX per pool
     uint256 public constant MAX_TOTAL_ALLOCATION = 8_000_000_000 ether; // 8B HMX combined
@@ -93,12 +94,12 @@ contract HimexEmissionVault50Y {
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     modifier onlyOwner() {
-        require(msg.sender == owner, "HimexVault50Y: caller is not owner");
+        require(msg.sender == owner, "HimexVault300Y: caller is not owner");
         _;
     }
 
     modifier nonReentrant() {
-        require(_locked == 0, "HimexVault50Y: reentrant call");
+        require(_locked == 0, "HimexVault300Y: reentrant call");
         _locked = 1;
         _;
         _locked = 0;
@@ -116,11 +117,11 @@ contract HimexEmissionVault50Y {
     ) {
         require(
             _validatorTarget != address(0) && _validatorTarget.code.length > 0,
-            "HimexVault50Y: validator target not contract"
+            "HimexVault300Y: validator target not contract"
         );
         require(
             _miningTarget != address(0) && _miningTarget.code.length > 0,
-            "HimexVault50Y: mining target not contract"
+            "HimexVault300Y: mining target not contract"
         );
 
         owner = _initialOwner != address(0) ? _initialOwner : msg.sender;
@@ -131,23 +132,23 @@ contract HimexEmissionVault50Y {
     }
 
     receive() external payable {
-        revert("HimexVault50Y: use fundValidatorPool() or fundMiningPool()");
+        revert("HimexVault300Y: use fundValidatorPool() or fundMiningPool()");
     }
 
-    /// @notice Deposit native HMX into the 4B PoS Validator 50-year halving pool.
+    /// @notice Deposit native HMX into the 4B PoS Validator 300-year (3Y halving) pool.
     function fundValidatorPool() external payable {
         _fund(Pool.Validator, msg.value);
     }
 
-    /// @notice Deposit native HMX into the 4B PoW Mining 50-year halving pool.
+    /// @notice Deposit native HMX into the 4B PoW Mining 300-year (3Y halving) pool.
     function fundMiningPool() external payable {
         _fund(Pool.Mining, msg.value);
     }
 
     /// @notice Deposit native HMX into either or both pools in a single transaction.
     function fundBothPools(uint256 validatorAmountWei, uint256 miningAmountWei) external payable {
-        require(validatorAmountWei + miningAmountWei == msg.value, "HimexVault50Y: msg.value mismatch");
-        require(msg.value > 0, "HimexVault50Y: zero value");
+        require(validatorAmountWei + miningAmountWei == msg.value, "HimexVault300Y: msg.value mismatch");
+        require(msg.value > 0, "HimexVault300Y: zero value");
         if (validatorAmountWei > 0) {
             _fund(Pool.Validator, validatorAmountWei);
         }
@@ -163,7 +164,7 @@ contract HimexEmissionVault50Y {
 
     /// @notice Permissionlessly release up to `maxAmountWei` of currently vested HMX.
     function releaseAmount(Pool pool, uint256 maxAmountWei) external nonReentrant returns (uint256 releasedAmount) {
-        require(maxAmountWei > 0, "HimexVault50Y: zero max amount");
+        require(maxAmountWei > 0, "HimexVault300Y: zero max amount");
         return _release(pool, maxAmountWei);
     }
 
@@ -177,27 +178,27 @@ contract HimexEmissionVault50Y {
         }
     }
 
-    /// @notice Total budget allocated to a given 5-year halving era (0..9) out of 4B HMX.
+    /// @notice Total budget allocated to a given 3-year halving era (0..99) out of 4B HMX.
     function eraBudget(uint256 era) public pure returns (uint256) {
         if (era >= TOTAL_ERAS) return 0;
-        uint256 weight = uint256(1) << (TOTAL_ERAS - 1 - era); // 512, 256, 128, ..., 1
+        uint256 weight = uint256(1) << (TOTAL_ERAS - 1 - era); // 2^99 down to 1
         return (MAX_POOL_ALLOCATION * weight) / GEOMETRIC_DENOMINATOR;
     }
 
-    /// @notice Fixed pool reward per 12-second block in a given halving era (0..9).
-    ///         Divided among all active validators or miners so supply stays fixed as the network grows.
+    /// @notice Fixed pool reward per 12-second block in a given halving era (0..99).
+    ///         Shared among all active validators or miners so supply stays fixed as the network grows.
     function eraBlockReward(uint256 era) public pure returns (uint256) {
         if (era >= TOTAL_ERAS) return 0;
         return eraBudget(era) / HALVING_INTERVAL_BLOCKS;
     }
 
-    /// @notice Fixed pool reward per day in a given halving era (0..9).
+    /// @notice Fixed pool reward per day in a given halving era (0..99).
     function eraDailyBudget(uint256 era) public pure returns (uint256) {
         if (era >= TOTAL_ERAS) return 0;
         return eraBudget(era) / (HALVING_YEARS * 365);
     }
 
-    /// @notice Exact cumulative unlocked cap for `elapsed` seconds under the 50-year 5-year-halving curve.
+    /// @notice Exact cumulative unlocked cap for `elapsed` seconds under the 300-year 3-year-halving curve.
     function cumulativeCapForElapsed(uint256 elapsed) public pure returns (uint256) {
         if (elapsed == 0) return 0;
         if (elapsed >= LOCK_DURATION) return MAX_POOL_ALLOCATION;
@@ -206,7 +207,7 @@ contract HimexEmissionVault50Y {
         if (era >= TOTAL_ERAS) return MAX_POOL_ALLOCATION;
 
         uint256 intoEra = elapsed % HALVING_INTERVAL;
-        // Completed eras weight sum = 1024 - 2^(10 - era) out of 1023
+        // Completed eras weight sum = (2^100) - 2^(100 - era) out of (2^100 - 1)
         uint256 completedWeight = (uint256(1) << TOTAL_ERAS) - (uint256(1) << (TOTAL_ERAS - era));
         uint256 completedWei = (MAX_POOL_ALLOCATION * completedWeight) / GEOMETRIC_DENOMINATOR;
 
@@ -217,7 +218,7 @@ contract HimexEmissionVault50Y {
         return total > MAX_POOL_ALLOCATION ? MAX_POOL_ALLOCATION : total;
     }
 
-    /// @notice Current halving era (0..9, or 10 once 50 years complete) for `pool`.
+    /// @notice Current halving era (0..99, or 100 once 300 years complete) for `pool`.
     function currentEra(Pool pool) public view returns (uint256) {
         PoolState storage p = _pools[pool];
         if (p.startTime == 0 || block.timestamp <= p.startTime) return 0;
@@ -228,17 +229,17 @@ contract HimexEmissionVault50Y {
 
     /// @notice Exact per-participant reward per 12s block when `participantCount` validators or miners share the pool.
     function rewardPerParticipantPerBlock(Pool pool, uint256 participantCount) external view returns (uint256) {
-        require(participantCount > 0, "HimexVault50Y: zero participants");
+        require(participantCount > 0, "HimexVault300Y: zero participants");
         return eraBlockReward(currentEra(pool)) / participantCount;
     }
 
     /// @notice Exact per-participant daily reward when `participantCount` validators or miners share the pool.
     function rewardPerParticipantPerDay(Pool pool, uint256 participantCount) external view returns (uint256) {
-        require(participantCount > 0, "HimexVault50Y: zero participants");
+        require(participantCount > 0, "HimexVault300Y: zero participants");
         return eraDailyBudget(currentEra(pool)) / participantCount;
     }
 
-    /// @notice Total HMX unlocked by the 50-year 5-year-halving schedule for `pool`, capped at `fundedWei`.
+    /// @notice Total HMX unlocked by the 300-year 3-year-halving schedule for `pool`, capped at `fundedWei`.
     function vestedAmount(Pool pool) public view returns (uint256) {
         PoolState storage p = _pools[pool];
         if (p.fundedWei == 0 || p.startTime == 0 || block.timestamp <= p.startTime) {
@@ -311,7 +312,7 @@ contract HimexEmissionVault50Y {
 
     /// @notice Schedule a timelocked change to the destination reward contract (must be a contract, never an EOA).
     function scheduleTargetChange(Pool pool, address payable newTarget) external onlyOwner {
-        require(newTarget != address(0) && newTarget.code.length > 0, "HimexVault50Y: target must be contract");
+        require(newTarget != address(0) && newTarget.code.length > 0, "HimexVault300Y: target must be contract");
         PoolState storage p = _pools[pool];
         uint256 eta = block.timestamp + TARGET_CHANGE_TIMELOCK;
         p.pendingTarget = newTarget;
@@ -323,9 +324,9 @@ contract HimexEmissionVault50Y {
     function executeTargetChange(Pool pool) external onlyOwner {
         PoolState storage p = _pools[pool];
         address newTarget = p.pendingTarget;
-        require(newTarget != address(0) && p.pendingTargetEta > 0, "HimexVault50Y: no pending target");
-        require(block.timestamp >= p.pendingTargetEta, "HimexVault50Y: timelock active");
-        require(newTarget.code.length > 0, "HimexVault50Y: target must be contract");
+        require(newTarget != address(0) && p.pendingTargetEta > 0, "HimexVault300Y: no pending target");
+        require(block.timestamp >= p.pendingTargetEta, "HimexVault300Y: timelock active");
+        require(newTarget.code.length > 0, "HimexVault300Y: target must be contract");
 
         address oldTarget = p.target;
         p.target = payable(newTarget);
@@ -338,7 +339,7 @@ contract HimexEmissionVault50Y {
     /// @notice Cancel a scheduled target change.
     function cancelTargetChange(Pool pool) external onlyOwner {
         PoolState storage p = _pools[pool];
-        require(p.pendingTarget != address(0), "HimexVault50Y: no pending target");
+        require(p.pendingTarget != address(0), "HimexVault300Y: no pending target");
         p.pendingTarget = address(0);
         p.pendingTargetEta = 0;
         emit TargetChangeCancelled(pool);
@@ -346,14 +347,14 @@ contract HimexEmissionVault50Y {
 
     /// @notice Initiate 2-step ownership transfer.
     function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "HimexVault50Y: zero owner");
+        require(newOwner != address(0), "HimexVault300Y: zero owner");
         pendingOwner = newOwner;
         emit OwnershipTransferStarted(owner, newOwner);
     }
 
     /// @notice Accept 2-step ownership transfer.
     function acceptOwnership() external {
-        require(msg.sender == pendingOwner, "HimexVault50Y: caller is not pendingOwner");
+        require(msg.sender == pendingOwner, "HimexVault300Y: caller is not pendingOwner");
         address prev = owner;
         owner = pendingOwner;
         pendingOwner = address(0);
@@ -361,9 +362,9 @@ contract HimexEmissionVault50Y {
     }
 
     function _fund(Pool pool, uint256 amount) internal {
-        require(amount > 0, "HimexVault50Y: zero deposit");
+        require(amount > 0, "HimexVault300Y: zero deposit");
         PoolState storage p = _pools[pool];
-        require(p.fundedWei + amount <= MAX_POOL_ALLOCATION, "HimexVault50Y: exceeds 4B pool cap");
+        require(p.fundedWei + amount <= MAX_POOL_ALLOCATION, "HimexVault300Y: exceeds 4B pool cap");
 
         if (p.startTime == 0) {
             p.startTime = block.timestamp;
@@ -375,7 +376,7 @@ contract HimexEmissionVault50Y {
 
     function _release(Pool pool, uint256 maxAmountWei) internal returns (uint256 amount) {
         amount = releasableAmount(pool);
-        require(amount > 0, "HimexVault50Y: nothing releasable");
+        require(amount > 0, "HimexVault300Y: nothing releasable");
         if (amount > maxAmountWei) {
             amount = maxAmountWei;
         }
@@ -392,7 +393,7 @@ contract HimexEmissionVault50Y {
         if (!ok) {
             (ok, ) = target.call{value: amount}("");
         }
-        require(ok, "HimexVault50Y: target transfer failed");
+        require(ok, "HimexVault300Y: target transfer failed");
 
         emit PoolReleased(pool, msg.sender, target, amount, p.releasedWei);
     }

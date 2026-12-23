@@ -1,32 +1,32 @@
 #!/usr/bin/env node
 /**
  * HIMEX Smart Chain (Chain ID 810161)
- * 50-Year, 12s-Block, 5-Year-Halving Emission Vault Script (4B Validator + 4B Mining)
+ * 300-Year, 12s-Block, 3-Year-Halving Emission Vault Script (4B Validator + 4B Mining)
  *
  * Usage:
- *   # 1. Deploy HimexEmissionVault50Y:
+ *   # 1. Deploy HimexEmissionVault300Y:
  *   RPC_URL="https://rpchimex.duckdns.org/rpc" ACTION="deploy" \
- *   node contracts/script/fund-50y-vault.mjs
+ *   node contracts/script/fund-300y-vault.mjs
  *
- *   # 2. Check live status & 10-era halving schedule:
+ *   # 2. Check live status:
  *   VAULT_ADDRESS="0x..." ACTION="status" \
- *   node contracts/script/fund-50y-vault.mjs
+ *   node contracts/script/fund-300y-vault.mjs
  *
  *   # 3. Lock HMX in Validator Pool (up to 4B HMX):
  *   VAULT_ADDRESS="0x..." ACTION="fund-validator" AMOUNT_HMX="4000000000" \
- *   node contracts/script/fund-50y-vault.mjs
+ *   node contracts/script/fund-300y-vault.mjs
  *
  *   # 4. Lock HMX in Mining Pool (up to 4B HMX):
  *   VAULT_ADDRESS="0x..." ACTION="fund-mining" AMOUNT_HMX="4000000000" \
- *   node contracts/script/fund-50y-vault.mjs
+ *   node contracts/script/fund-300y-vault.mjs
  *
- *   # 5. Apply 50-Year 5-Year-Halving (12s block) settings to live HimexPoWMiner (owner only):
+ *   # 5. Apply 300-Year / 3-Year-Halving (12s block) settings to live HimexPoWMiner (owner only):
  *   ACTION="configure-miner" MINER_ADDRESS="0xb4b1191fbbd4184d86053a171848ca401e892c60" \
- *   node contracts/script/fund-50y-vault.mjs
+ *   node contracts/script/fund-300y-vault.mjs
  *
  *   # 6. Permissionlessly release currently vested HMX to reward contracts:
  *   VAULT_ADDRESS="0x..." ACTION="release-all" \
- *   node contracts/script/fund-50y-vault.mjs
+ *   node contracts/script/fund-300y-vault.mjs
  */
 
 import fs from 'node:fs';
@@ -53,21 +53,20 @@ const AMOUNT_HMX = process.env.AMOUNT_HMX || '';
 const POOL_VALIDATOR = 0;
 const POOL_MINING = 1;
 
-// Exact 50Y / 12s / 5Y halving constants (4B HMX per pool)
-const ERA0_BLOCK_REWARD_WEI = 152355786469794423837n; // 4B * (512/1023) / 13,140,000 blocks
-const HALVING_INTERVAL_BLOCKS = 13_140_000n; // 5 * 365 * 86400 / 12
+// Exact 300Y / 12s / 3Y halving constants (4B HMX per pool, 100 eras)
+const ERA0_BLOCK_REWARD_WEI = 253678335870116692034n; // 4B * 2^99 / (2^100 - 1) / 7,884,000 blocks
+const HALVING_INTERVAL_BLOCKS = 7_884_000n; // 3 * 365 * 86400 / 12
 
 const MINER_ADMIN_ABI = [
   'function updateRewardSettings(uint256 _newInitialRewardWei, uint256 _newHalvingInterval) external',
-  'function getMiningInfo() view returns (bytes32, uint256, uint256, uint256, uint256, uint256, uint256, bool, uint256, uint256)',
 ];
 
 function compileVault() {
-  const solPath = path.join(REPO_ROOT, 'contracts/src/core/HimexEmissionVault50Y.sol');
+  const solPath = path.join(REPO_ROOT, 'contracts/src/core/HimexEmissionVault300Y.sol');
   const source = fs.readFileSync(solPath, 'utf8');
   const input = {
     language: 'Solidity',
-    sources: { 'HimexEmissionVault50Y.sol': { content: source } },
+    sources: { 'HimexEmissionVault300Y.sol': { content: source } },
     settings: {
       evmVersion: 'cancun',
       optimizer: { enabled: true, runs: 200 },
@@ -79,7 +78,7 @@ function compileVault() {
   if (errors.length > 0) {
     throw new Error(`Solidity compile failed:\n${errors.map((e) => e.formattedMessage).join('\n')}`);
   }
-  const artifact = output.contracts['HimexEmissionVault50Y.sol'].HimexEmissionVault50Y;
+  const artifact = output.contracts['HimexEmissionVault300Y.sol'].HimexEmissionVault300Y;
   return { abi: artifact.abi, bytecode: '0x' + artifact.evm.bytecode.object };
 }
 
@@ -129,11 +128,11 @@ async function printStatus(vault) {
     vault.getPoolStatus(POOL_MINING),
   ]);
 
-  console.log('\n=== HimexEmissionVault50Y Status ===');
+  console.log('\n=== HimexEmissionVault300Y Status ===');
   console.log('Vault Address        :', await vault.getAddress());
   console.log('Owner                :', owner);
   console.log('Duration             :', `${Number(lockDur) / (365 * 86400)} years (12s/block)`);
-  console.log('Halving Interval     :', `5 years (${halvingBlocks.toLocaleString()} blocks)`);
+  console.log('Halving Interval     :', `3 years (${halvingBlocks.toLocaleString()} blocks)`);
   console.log('Cap Per Pool         :', `${fmtHmx(maxPool, 0)} HMX`);
 
   for (const [label, s] of [
@@ -142,16 +141,16 @@ async function printStatus(vault) {
   ]) {
     console.log(`\n--- ${label} ---`);
     console.log('  Target Contract    :', s.target);
-    console.log('  Era                :', `#${s.era.toString()} / 10`);
-    console.log('  Block Reward (12s) :', `${fmtHmx(s.currentEraBlockRewardWei, 4)} HMX (shared across all active participants)`);
+    console.log('  Era                :', `#${s.era.toString()} / 100`);
+    console.log('  Block Reward (12s) :', `${fmtHmx(s.currentEraBlockRewardWei, 6)} HMX (shared across active participants)`);
     console.log('  Funded             :', `${fmtHmx(s.fundedWei, 2)} HMX`);
     console.log('  Released           :', `${fmtHmx(s.releasedWei, 2)} HMX`);
     console.log('  Vested Now         :', `${fmtHmx(s.vestedWei, 2)} HMX`);
     console.log('  Releasable Now     :', `${fmtHmx(s.releasableWei, 2)} HMX`);
     console.log('  Locked Balance     :', `${fmtHmx(s.remainingLockedWei, 2)} HMX`);
     console.log('  Remaining Cap      :', `${fmtHmx(s.remainingCapWei, 2)} HMX`);
-    console.log('  Next Halving       :', s.nextHalvingTime > 0n ? new Date(Number(s.nextHalvingTime) * 1000).toISOString() : 'N/A');
-    console.log('  Unlock End (50Y)   :', s.unlockEndTime > 0n ? new Date(Number(s.unlockEndTime) * 1000).toISOString() : 'Not funded yet');
+    console.log('  Next Halving (3Y)  :', s.nextHalvingTime > 0n ? new Date(Number(s.nextHalvingTime) * 1000).toISOString() : 'N/A');
+    console.log('  Unlock End (300Y)  :', s.unlockEndTime > 0n ? new Date(Number(s.unlockEndTime) * 1000).toISOString() : 'Not funded yet');
   }
 }
 
@@ -166,11 +165,11 @@ async function main() {
     const miner = new ethers.Contract(MINER_ADDRESS, MINER_ADMIN_ABI, wallet);
     console.log(`Configuring HimexPoWMiner at ${MINER_ADDRESS}`);
     console.log(`  initialReward   : ${ethers.formatEther(ERA0_BLOCK_REWARD_WEI)} HMX / 12s block`);
-    console.log(`  halvingInterval : ${HALVING_INTERVAL_BLOCKS.toString()} blocks (5 years @ 12s)`);
+    console.log(`  halvingInterval : ${HALVING_INTERVAL_BLOCKS.toString()} blocks (3 years @ 12s)`);
     const tx = await miner.updateRewardSettings(ERA0_BLOCK_REWARD_WEI, HALVING_INTERVAL_BLOCKS, { gasPrice });
     console.log('Tx hash:', tx.hash);
     await tx.wait();
-    console.log('Done! HimexPoWMiner updated to 50-year 5-year-halving schedule.');
+    console.log('Done! HimexPoWMiner updated to 300-year / 3-year-halving schedule.');
     return;
   }
 

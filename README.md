@@ -16,13 +16,13 @@ EVM-compatible Layer-1 Proof-of-Stake blockchain ecosystem powered by **Go-Ether
 
 ## Repository Map
 - `network/` — `genesis.json`, Lighthouse `config.yaml`, EIP-2335 validator keygen & genesis SSZ builder, supply verifier
-- `contracts/` — `DepositContract.sol`, `HimexStakingPool.sol`, `HimexWithdrawalVault.sol`, `HimexPoWMiner.sol`, `HimexValidatorManager.sol`, `HimexPublicValidatorRegistry.sol`, `HimexValidatorDelegation.sol`, `HimexEmissionVault50Y.sol`, `WHMX.sol`, `HimexERC20/721/1155`, Foundry tests
+- `contracts/` — `DepositContract.sol`, `HimexStakingPool.sol`, `HimexWithdrawalVault.sol`, `HimexPoWMiner.sol`, `HimexValidatorManager.sol`, `HimexPublicValidatorRegistry.sol`, `HimexValidatorDelegation.sol`, `HimexEmissionVault300Y.sol`, `WHMX.sol`, `HimexERC20/721/1155`, Foundry tests
 - `backend/` — PostgreSQL 16 schema, reorg-safe block/beacon indexer, hardened JSON-RPC gateway, `solc` contract verifier, JWT admin routes
 - `src/` — **HIMEX Explorer** React + TypeScript UI with real JSON-RPC/API integration & MetaMask `wallet_addEthereumChain`
 - `monitoring/` — Prometheus scrape & alert rules, Grafana datasource & dashboard provisioning
 - `deploy/ubuntu-24.04/` — Hardening, client install, node init, systemd units, hardened Nginx config, encrypted backup/restore
 - `tests/` — Automated security hardening, JSON-RPC compliance, and end-to-end transaction tests
-- `docs/` — Ubuntu 24.04 deployment, MetaMask/RPC, Chainlist metadata, validator guides, and 50-year 12s-block 5Y-halving tokenomics (`TOKENOMICS_50Y_4B_4B.md`)
+- `docs/` — Ubuntu 24.04 deployment, MetaMask/RPC, Chainlist metadata, validator guides, and 300-year 12s-block 3Y-halving tokenomics (`TOKENOMICS_300Y_4B_4B.md`)
 
 ## Verification Commands
 ```bash

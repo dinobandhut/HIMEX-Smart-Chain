@@ -32,7 +32,7 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import { EMISSION_50Y_CONFIG, TATA_CHAIN_CONFIG, getSavedMinerAddress, saveMinerAddress } from '../config/chain';
+import { EMISSION_300Y_CONFIG, TATA_CHAIN_CONFIG, getSavedMinerAddress, saveMinerAddress } from '../config/chain';
 import { HIMEX_POW_MINER_ABI, HIMEX_POW_MINER_BYTECODE } from '../contracts/himexPoWMinerArtifact';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import { shortHash } from './Formatters';
@@ -197,10 +197,10 @@ export function MiningView({
   const statsRef = useRef<MiningPoolStats | null>(null);
   const startWorkersRef = useRef<((pool: MiningPoolStats) => void) | null>(null);
 
-  // Deploy & Fund form state (50-Year, 12s-block, 5-year-halving 4B HMX schedule)
-  const [deployReward, setDeployReward] = useState<string>(EMISSION_50Y_CONFIG.era0BlockRewardHmx);
-  const [deployHalving, setDeployHalving] = useState<string>(String(EMISSION_50Y_CONFIG.halvingIntervalBlocks));
-  const [deployTargetTime, setDeployTargetTime] = useState<string>(String(EMISSION_50Y_CONFIG.blockTimeSeconds));
+  // Deploy & Fund form state (300-Year, 12s-block, 3-year-halving 4B HMX schedule)
+  const [deployReward, setDeployReward] = useState<string>(EMISSION_300Y_CONFIG.era0BlockRewardHmx);
+  const [deployHalving, setDeployHalving] = useState<string>(String(EMISSION_300Y_CONFIG.halvingIntervalBlocks));
+  const [deployTargetTime, setDeployTargetTime] = useState<string>(String(EMISSION_300Y_CONFIG.blockTimeSeconds));
   const [deployPreset, setDeployPreset] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [deployInitialFund, setDeployInitialFund] = useState('1000000');
   const [deployBasePriceUsd, setDeployBasePriceUsd] = useState('0.01');
@@ -2129,13 +2129,13 @@ class HimexMobileNodeMiner(
               <button
                 type="button"
                 onClick={() => {
-                  setDeployReward(EMISSION_50Y_CONFIG.era0BlockRewardHmx);
-                  setDeployHalving(String(EMISSION_50Y_CONFIG.halvingIntervalBlocks));
-                  setDeployTargetTime(String(EMISSION_50Y_CONFIG.blockTimeSeconds));
+                  setDeployReward(EMISSION_300Y_CONFIG.era0BlockRewardHmx);
+                  setDeployHalving(String(EMISSION_300Y_CONFIG.halvingIntervalBlocks));
+                  setDeployTargetTime(String(EMISSION_300Y_CONFIG.blockTimeSeconds));
                 }}
                 className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded whitespace-nowrap"
               >
-                50Y · 12s · 5Y Halving Preset
+                300Y · 12s · 3Y Halving Preset
               </button>
             </div>
 
@@ -2427,12 +2427,12 @@ class HimexMobileNodeMiner(
                               type="button"
                               disabled={!stats.supportsEditing}
                               onClick={() => {
-                                setEditInitialReward(EMISSION_50Y_CONFIG.era0BlockRewardHmx);
-                                setEditHalvingInterval(String(EMISSION_50Y_CONFIG.halvingIntervalBlocks));
+                                setEditInitialReward(EMISSION_300Y_CONFIG.era0BlockRewardHmx);
+                                setEditHalvingInterval(String(EMISSION_300Y_CONFIG.halvingIntervalBlocks));
                               }}
                               className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 disabled:opacity-50 border border-teal-200 rounded-md whitespace-nowrap"
                             >
-                              Fill 50Y / 5Y Halving (12s)
+                              Fill 300Y / 3Y Halving (12s)
                             </button>
                             <button
                               type="submit"

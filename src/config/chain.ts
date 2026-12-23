@@ -223,44 +223,43 @@ export function savePublicValidatorAddress(address: string): void {
   }
 }
 
-export const EMISSION_50Y_CONFIG = {
-  years: 50,
-  halvingYears: 5,
-  totalEras: 10,
+export const EMISSION_300Y_CONFIG = {
+  years: 300,
+  halvingYears: 3,
+  totalEras: 100,
   blockTimeSeconds: 12,
   blocksPerYear: 2_628_000,
-  halvingIntervalBlocks: 13_140_000,
-  totalBlocks50Y: 131_400_000,
+  halvingIntervalBlocks: 7_884_000,
+  totalBlocks300Y: 788_400_000,
   poolCapHmx: 4_000_000_000,
   totalLockedCapHmx: 8_000_000_000,
   treasuryReserveHmx: 2_000_000_000,
-  era0BlockRewardHmx: '152.355786469794423837',
-  era0BlockRewardWei: '152355786469794423837',
-  geometricDenominator: 1023,
+  era0BlockRewardHmx: '253.678335870116692034',
+  era0BlockRewardWei: '253678335870116692034',
 } as const;
 
-export const EMISSION_VAULT_50Y_POOL_CAP_HMX = EMISSION_50Y_CONFIG.poolCapHmx;
-export const EMISSION_VAULT_50Y_YEARS = EMISSION_50Y_CONFIG.years;
-const STORAGE_EMISSION_VAULT_50Y_KEY = 'himex_emission_vault_50y_address';
+export const EMISSION_VAULT_300Y_POOL_CAP_HMX = EMISSION_300Y_CONFIG.poolCapHmx;
+export const EMISSION_VAULT_300Y_YEARS = EMISSION_300Y_CONFIG.years;
+const STORAGE_EMISSION_VAULT_300Y_KEY = 'himex_emission_vault_300y_address';
 
-export function getSavedEmissionVault50YAddress(): string {
-  const envAddr = (import.meta.env.VITE_HIMEX_EMISSION_VAULT_50Y_ADDRESS as string | undefined)?.trim() || '';
+export function getSavedEmissionVault300YAddress(): string {
+  const envAddr = (import.meta.env.VITE_HIMEX_EMISSION_VAULT_300Y_ADDRESS as string | undefined)?.trim() || '';
   if (typeof window === 'undefined') return envAddr;
   const params = new URLSearchParams(window.location.search);
-  const queryAddr = params.get('vault50y')?.trim() || '';
+  const queryAddr = params.get('vault300y')?.trim() || '';
   if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
-    window.localStorage.setItem(STORAGE_EMISSION_VAULT_50Y_KEY, queryAddr);
+    window.localStorage.setItem(STORAGE_EMISSION_VAULT_300Y_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_EMISSION_VAULT_50Y_KEY)?.trim() || envAddr;
+  return window.localStorage.getItem(STORAGE_EMISSION_VAULT_300Y_KEY)?.trim() || envAddr;
 }
 
-export function saveEmissionVault50YAddress(address: string): void {
+export function saveEmissionVault300YAddress(address: string): void {
   if (typeof window === 'undefined') return;
   const trimmed = address.trim();
   if (trimmed) {
-    window.localStorage.setItem(STORAGE_EMISSION_VAULT_50Y_KEY, trimmed);
+    window.localStorage.setItem(STORAGE_EMISSION_VAULT_300Y_KEY, trimmed);
   } else {
-    window.localStorage.removeItem(STORAGE_EMISSION_VAULT_50Y_KEY);
+    window.localStorage.removeItem(STORAGE_EMISSION_VAULT_300Y_KEY);
   }
 }

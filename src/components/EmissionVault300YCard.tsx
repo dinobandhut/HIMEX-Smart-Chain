@@ -27,15 +27,15 @@ import {
 import {
   DEFAULT_DELEGATION_ADDRESS,
   DEFAULT_MINER_ADDRESS,
-  EMISSION_50Y_CONFIG,
+  EMISSION_300Y_CONFIG,
   TATA_CHAIN_CONFIG,
-  getSavedEmissionVault50YAddress,
-  saveEmissionVault50YAddress,
+  getSavedEmissionVault300YAddress,
+  saveEmissionVault300YAddress,
 } from '../config/chain';
 import {
-  HIMEX_EMISSION_VAULT_50Y_ABI,
-  HIMEX_EMISSION_VAULT_50Y_BYTECODE,
-} from '../contracts/himexEmissionVault50YArtifact';
+  HIMEX_EMISSION_VAULT_300Y_ABI,
+  HIMEX_EMISSION_VAULT_300Y_BYTECODE,
+} from '../contracts/himexEmissionVault300YArtifact';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import { shortHash } from './Formatters';
 
@@ -64,7 +64,7 @@ function formatHmx(wei: bigint, maxDecimals = 2): string {
 }
 
 function pctOfCap(wei: bigint): string {
-  const cap = BigInt(EMISSION_50Y_CONFIG.poolCapHmx) * 10n ** 18n;
+  const cap = BigInt(EMISSION_300Y_CONFIG.poolCapHmx) * 10n ** 18n;
   if (cap === 0n) return '0.00';
   const bps = (wei * 10000n) / cap;
   return (Number(bps) / 100).toFixed(2);
@@ -74,28 +74,29 @@ interface EraRow {
   era: number;
   yearsLabel: string;
   budgetHmx: number;
-  yearlyHmx: number;
   dailyHmx: number;
   blockRewardHmx: number;
 }
 
-const ERA_SCHEDULE: EraRow[] = Array.from({ length: EMISSION_50Y_CONFIG.totalEras }, (_, era) => {
-  const weight = 2 ** (EMISSION_50Y_CONFIG.totalEras - 1 - era);
-  const budgetHmx = (EMISSION_50Y_CONFIG.poolCapHmx * weight) / EMISSION_50Y_CONFIG.geometricDenominator;
-  const yearlyHmx = budgetHmx / EMISSION_50Y_CONFIG.halvingYears;
-  const dailyHmx = yearlyHmx / 365;
-  const blockRewardHmx = budgetHmx / EMISSION_50Y_CONFIG.halvingIntervalBlocks;
+// Show key eras across the 300-year (100-era) 3-year-halving curve
+const DISPLAY_ERAS = [0, 1, 2, 3, 4, 5, 6, 9, 10, 15, 19, 24, 29, 32, 99];
+
+function computeEraRow(era: number): EraRow {
+  const budgetHmx = EMISSION_300Y_CONFIG.poolCapHmx / 2 ** (era + 1);
+  const dailyHmx = budgetHmx / (EMISSION_300Y_CONFIG.halvingYears * 365);
+  const blockRewardHmx = budgetHmx / EMISSION_300Y_CONFIG.halvingIntervalBlocks;
   return {
     era,
-    yearsLabel: `Y${era * 5 + 1}–${(era + 1) * 5}`,
+    yearsLabel: `Y${era * 3 + 1}–${(era + 1) * 3}`,
     budgetHmx,
-    yearlyHmx,
     dailyHmx,
     blockRewardHmx,
   };
-});
+}
 
-export function EmissionVault50YCard({
+const SCHEDULE_ROWS: EraRow[] = DISPLAY_ERAS.map(computeEraRow);
+
+export function EmissionVault300YCard({
   rpcUrl,
   delegationTargetAddr,
   walletAccount,
@@ -122,7 +123,7 @@ export function EmissionVault50YCard({
   onSwitchToTataChain: () => Promise<void>;
   onRefreshWallet: () => Promise<void>;
 }) {
-  const [vaultAddr, setVaultAddr] = useState<string>(() => getSavedEmissionVault50YAddress());
+  const [vaultAddr, setVaultAddr] = useState<string>(() => getSavedEmissionVault300YAddress());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -169,7 +170,7 @@ export function EmissionVault50YCard({
           setMsg({ type: 'error', text: `No contract deployed at ${target} on this RPC.` });
           return;
         }
-        const vault = new Contract(target, HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi, provider);
+        const vault = new Contract(target, HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, provider);
         const [ownerAddr, vRes, mRes] = await Promise.all([
           vault.owner(),
           vault.getPoolStatus(POOL_VALIDATOR),
@@ -205,10 +206,10 @@ export function EmissionVault50YCard({
         setVaultOwner(ownerAddr);
         setValidatorPool(parsePool(vRes));
         setMiningPool(parsePool(mRes));
-        saveEmissionVault50YAddress(target);
+        saveEmissionVault300YAddress(target);
       } catch (err: unknown) {
         const e = err as { shortMessage?: string; message?: string };
-        setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Failed to read 50-year vault status.' });
+        setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Failed to read 300-year vault status.' });
       } finally {
         setLoading(false);
       }
@@ -246,11 +247,11 @@ export function EmissionVault50YCard({
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
       const factory = new ContractFactory(
-        HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi,
-        HIMEX_EMISSION_VAULT_50Y_BYTECODE,
+        HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi,
+        HIMEX_EMISSION_VAULT_300Y_BYTECODE,
         signer
       );
-      setMsg({ type: 'info', text: 'Confirm HimexEmissionVault50Y deployment in your wallet...' });
+      setMsg({ type: 'info', text: 'Confirm HimexEmissionVault300Y deployment in your wallet...' });
       const contract = await factory.deploy(
         TATA_CHAIN_CONFIG.ownerAddress,
         validatorTargetInput.trim(),
@@ -260,10 +261,10 @@ export function EmissionVault50YCard({
       await contract.waitForDeployment();
       const deployed = await contract.getAddress();
       setVaultAddr(deployed);
-      saveEmissionVault50YAddress(deployed);
+      saveEmissionVault300YAddress(deployed);
       setMsg({
         type: 'success',
-        text: `50-Year Halving Vault deployed at ${deployed}. Ready to lock up to 4B HMX per pool.`,
+        text: `300-Year (3Y Halving) Vault deployed at ${deployed}. Ready to lock up to 4B HMX per pool.`,
       });
       await loadVaultStatus(deployed);
       await onRefreshWallet();
@@ -278,7 +279,7 @@ export function EmissionVault50YCard({
   const handleFundPool = async (pool: 0 | 1) => {
     setMsg(null);
     if (!isAddress(vaultAddr.trim())) {
-      setMsg({ type: 'error', text: 'Deploy or load a 50-Year Vault contract address first.' });
+      setMsg({ type: 'error', text: 'Deploy or load a 300-Year Vault contract address first.' });
       return;
     }
     const rawAmount = (pool === POOL_VALIDATOR ? fundValidatorAmount : fundMiningAmount).trim();
@@ -294,7 +295,7 @@ export function EmissionVault50YCard({
     try {
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
-      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi, signer);
+      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
       const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (4B)';
       setMsg({ type: 'info', text: `Confirm locking ${rawAmount} HMX into ${poolLabel}...` });
       const tx =
@@ -323,7 +324,7 @@ export function EmissionVault50YCard({
     try {
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
-      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_50Y_ABI as InterfaceAbi, signer);
+      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
       setMsg({ type: 'info', text: 'Confirm releasing currently vested HMX to reward pools...' });
       const tx = await vault.releaseAll({ gasPrice });
       await tx.wait();
@@ -344,13 +345,11 @@ export function EmissionVault50YCard({
   const simScaling = useMemo(() => {
     const valCount = Math.max(1, Number(simValidators) || 1);
     const minCount = Math.max(1, Number(simMiners) || 1);
-    const vEra = Math.min(9, validatorPool?.era ?? 0);
-    const mEra = Math.min(9, miningPool?.era ?? 0);
-    const vRow = ERA_SCHEDULE[vEra];
-    const mRow = ERA_SCHEDULE[mEra];
+    const vEra = Math.min(99, validatorPool?.era ?? 0);
+    const mEra = Math.min(99, miningPool?.era ?? 0);
+    const vRow = computeEraRow(vEra);
+    const mRow = computeEraRow(mEra);
     return {
-      valCount,
-      minCount,
       valEra: vEra,
       minEra: mEra,
       perValBlock: vRow.blockRewardHmx / valCount,
@@ -368,8 +367,8 @@ export function EmissionVault50YCard({
     setAmountValue: (v: string) => void
   ) => {
     const pct = snapshot ? pctOfCap(snapshot.fundedWei) : '0.00';
-    const displayEra = snapshot ? Math.min(9, snapshot.era) : 0;
-    const eraRow = ERA_SCHEDULE[displayEra];
+    const displayEra = snapshot ? Math.min(99, snapshot.era) : 0;
+    const eraRow = computeEraRow(displayEra);
     return (
       <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -412,9 +411,9 @@ export function EmissionVault50YCard({
             <div className="col-span-2 text-slate-500 font-mono truncate">Target: {snapshot.target}</div>
             {snapshot.nextHalvingTime > 0 && (
               <div className="col-span-2 text-slate-500">
-                Next 1/2 Halving: {new Date(snapshot.nextHalvingTime * 1000).toLocaleDateString()}
+                Next 3Y Halving: {new Date(snapshot.nextHalvingTime * 1000).toLocaleDateString()}
                 {snapshot.unlockEndTime > 0 &&
-                  ` · 50Y End: ${new Date(snapshot.unlockEndTime * 1000).toLocaleDateString()}`}
+                  ` · 300Y End: ${new Date(snapshot.unlockEndTime * 1000).toLocaleDateString()}`}
               </div>
             )}
           </div>
@@ -465,11 +464,11 @@ export function EmissionVault50YCard({
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              50-Year Emission Vault (12s Block · 5Y Halving · 4B + 4B)
+              300-Year Emission Vault (12s Block · 3Y Halving · 4B + 4B)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Fixed 4B HMX for PoS Validators + 4B HMX for PoW Mining over 50 years (131.4M blocks @ 12s). Reward
-              halves by 1/2 every 5 years (13.14M blocks) regardless of how many validators or miners join.
+              Fixed 4B HMX for PoS Validators + 4B HMX for PoW Mining over 300 years (788.4M blocks @ 12s). Reward
+              halves by 1/2 every 3 years (7.884M blocks, 100 eras) regardless of validator or miner count.
             </p>
           </div>
         </div>
@@ -490,7 +489,7 @@ export function EmissionVault50YCard({
       <div className="flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-[240px]">
           <label className="block text-xs font-medium text-slate-700 mb-1">
-            HimexEmissionVault50Y Contract Address
+            HimexEmissionVault300Y Contract Address
           </label>
           <input
             type="text"
@@ -538,7 +537,7 @@ export function EmissionVault50YCard({
               <button
                 type="button"
                 onClick={() => {
-                  const shareUrl = `${window.location.origin}/?vault50y=${vaultAddr}`;
+                  const shareUrl = `${window.location.origin}/?vault300y=${vaultAddr}`;
                   void navigator.clipboard?.writeText(shareUrl);
                   setCopiedKey('link');
                   setTimeout(() => setCopiedKey(null), 2000);
@@ -619,7 +618,7 @@ export function EmissionVault50YCard({
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
               >
                 <Rocket className="w-3.5 h-3.5" />
-                <span>{busy ? 'Deploying...' : 'Deploy 50-Year Vault'}</span>
+                <span>{busy ? 'Deploying...' : 'Deploy 300-Year Vault'}</span>
               </button>
             )}
           </div>
@@ -644,11 +643,11 @@ export function EmissionVault50YCard({
         )}
       </div>
 
-      {/* Dynamic Growth Simulator (Validators & Miners Scaling) */}
+      {/* Dynamic Growth Simulator */}
       <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
           <Users className="w-3.5 h-3.5 text-teal-700" />
-          <span>Future Growth Scaling (Fixed 50Y Supply — Shared Dynamically)</span>
+          <span>Future Growth Scaling (Fixed 300Y Supply — Shared Dynamically)</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="space-y-1.5">
@@ -688,14 +687,14 @@ export function EmissionVault50YCard({
         </div>
       </div>
 
-      {/* Collapsible 10-Era Halving Table */}
+      {/* Collapsible 300-Year (3Y Halving) Schedule Table */}
       <div className="border border-slate-200 rounded-lg overflow-hidden">
         <button
           type="button"
           onClick={() => setShowSchedule((prev) => !prev)}
           className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100"
         >
-          <span>50-Year 5-Year-Halving Schedule (Per 4B Pool · 10 Eras)</span>
+          <span>300-Year 3-Year-Halving Schedule (Key Eras · 100 Total)</span>
           {showSchedule ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
         {showSchedule && (
@@ -705,24 +704,28 @@ export function EmissionVault50YCard({
                 <tr>
                   <th className="px-3 py-2 font-medium">Era</th>
                   <th className="px-3 py-2 font-medium">Years</th>
-                  <th className="px-3 py-2 font-medium text-right">5Y Budget (HMX)</th>
+                  <th className="px-3 py-2 font-medium text-right">3Y Budget (HMX)</th>
                   <th className="px-3 py-2 font-medium text-right">Daily Pool (HMX)</th>
                   <th className="px-3 py-2 font-medium text-right">Per 12s Block</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
-                {ERA_SCHEDULE.map((row) => (
+                {SCHEDULE_ROWS.map((row) => (
                   <tr key={row.era} className="hover:bg-slate-50">
                     <td className="px-3 py-1.5 text-slate-600">#{row.era}</td>
                     <td className="px-3 py-1.5 text-slate-800">{row.yearsLabel}</td>
                     <td className="px-3 py-1.5 text-right text-slate-900">
-                      {row.budgetHmx.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                      {row.budgetHmx >= 0.01
+                        ? row.budgetHmx.toLocaleString('en-US', { maximumFractionDigits: 2 })
+                        : '< 0.01'}
                     </td>
                     <td className="px-3 py-1.5 text-right text-slate-700">
-                      {row.dailyHmx.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                      {row.dailyHmx >= 0.01
+                        ? row.dailyHmx.toLocaleString('en-US', { maximumFractionDigits: 2 })
+                        : '< 0.01'}
                     </td>
                     <td className="px-3 py-1.5 text-right font-semibold text-teal-700">
-                      {row.blockRewardHmx.toFixed(4)}
+                      {row.blockRewardHmx >= 0.000001 ? row.blockRewardHmx.toFixed(6) : '< 0.000001'}
                     </td>
                   </tr>
                 ))}
