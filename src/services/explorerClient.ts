@@ -1,6 +1,18 @@
 import { Interface, JsonRpcProvider, formatEther, formatUnits, getAddress } from 'ethers';
 import { getSavedBackupRpcUrls } from '../config/chain';
 
+export interface HmxPriceSnapshot {
+  symbol: string;
+  priceUsd: string;
+  priceUsdNumeric: number;
+  change24hPct: number | null;
+  marketCapUsd: number | null;
+  source: 'coinmarketcap' | 'coingecko' | 'chain-config';
+  sourceLabel: string;
+  liveMarketFeed: boolean;
+  updatedAt: string;
+}
+
 export interface ExplorerStats {
   chainName: string;
   symbol: string;
@@ -14,6 +26,13 @@ export interface ExplorerStats {
   gasPriceWei: string;
   transferFeeUsdt?: string;
   hmxPriceUsdt?: string;
+  hmxMarketPriceUsd?: string;
+  hmxPriceSource?: 'coinmarketcap' | 'coingecko' | 'chain-config';
+  hmxPriceSourceLabel?: string;
+  hmxChange24hPct?: number | null;
+  hmxMarketCapUsd?: number | null;
+  hmxLiveMarketFeed?: boolean;
+  hmxPriceUpdatedAt?: string | null;
   configuredGasPriceWei?: string;
   estimatedTransferFeeHmx?: string;
   activeValidators: number;
@@ -254,6 +273,14 @@ export class TataExplorerClient {
           source: 'direct-rpc',
         };
       });
+    }
+  }
+
+  async getHmxPrice(): Promise<HmxPriceSnapshot | null> {
+    try {
+      return await fetchJson<HmxPriceSnapshot>(`${this.apiUrl}/price`);
+    } catch {
+      return null;
     }
   }
 

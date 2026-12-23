@@ -57,7 +57,7 @@ export function createAdminRouter(indexer: ChainIndexer): Router {
     ]);
 
     res.json({
-      service: 'tataservice-admin',
+      service: 'himex-admin',
       chainId: env.CHAIN_ID,
       postgres: dbCheck,
       execution: gethBlock,

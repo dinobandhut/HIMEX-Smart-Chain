@@ -12,6 +12,7 @@ import {
 import { query } from '../db/pool';
 import { gethRpcCall, lighthouseGet, BeaconValidatorEntry } from '../rpc/gethClient';
 import { verifyAndStoreContract } from '../verifier/contractVerifier';
+import { getHmxMarketPrice } from '../services/marketPrice';
 
 const AddressParam = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'Invalid EVM address');
 const HashParam = z.string().regex(/^0x[0-9a-fA-F]{64}$/, 'Invalid 32-byte hash');
@@ -163,8 +164,13 @@ const VerifyContractSchema = z.object({
 export function createExplorerRouter(): Router {
   const router = Router();
 
+  router.get('/price', async (_req: Request, res: Response) => {
+    const price = await getHmxMarketPrice();
+    res.json(price);
+  });
+
   router.get('/stats', async (_req: Request, res: Response) => {
-    const [cpRes, valStatsRes, gasHex, gasCfg] = await Promise.all([
+    const [cpRes, valStatsRes, gasHex, gasCfg, marketPrice] = await Promise.all([
       query<{
         latest_indexed_block: string;
         finalized_block: string;
@@ -182,6 +188,7 @@ export function createExplorerRouter(): Router {
       ),
       gethRpcCall<string>('eth_gasPrice').catch(() => null),
       getGasFeeConfig(),
+      getHmxMarketPrice(),
     ]);
 
     const cp = cpRes.rows[0];
@@ -219,6 +226,13 @@ export function createExplorerRouter(): Router {
       gasPriceWei: effectiveGasWei.toString(10),
       transferFeeUsdt: gasCfg.transferFeeUsdt,
       hmxPriceUsdt: gasCfg.hmxPriceUsdt,
+      hmxMarketPriceUsd: marketPrice.priceUsd,
+      hmxPriceSource: marketPrice.source,
+      hmxPriceSourceLabel: marketPrice.sourceLabel,
+      hmxChange24hPct: marketPrice.change24hPct,
+      hmxMarketCapUsd: marketPrice.marketCapUsd,
+      hmxLiveMarketFeed: marketPrice.liveMarketFeed,
+      hmxPriceUpdatedAt: marketPrice.updatedAt,
       configuredGasPriceWei: gasCfg.configuredGasPriceWei,
       estimatedTransferFeeHmx: gasCfg.estimatedTransferFeeHmx,
       activeValidators,

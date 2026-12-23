@@ -18,7 +18,7 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
-REPO_URL="${HIMEX_REPO_URL:-https://github.com/dinobandhut/tataservice-blockchain.git}"
+REPO_URL="${HIMEX_REPO_URL:-https://github.com/dinobandhut/HIMEX-Smart-Chain.git}"
 APP_DIR="/opt/himex-node"
 CHAIN_ID="810161"
 FORK_VERSION="0x10810161"
@@ -121,8 +121,8 @@ echo "Connected Validator Wallet: ${VALIDATOR_ADDR}"
 cat > .env <<EOF
 PRIMARY_GETH_ENODE="${PRIMARY_GETH_ENODE}"
 PRIMARY_BEACON_BOOTNODE="${PRIMARY_BEACON_BOOTNODE}"
-POSTGRES_DB=tata_explorer
-POSTGRES_USER=tata_indexer
+POSTGRES_DB=himex_explorer
+POSTGRES_USER=himex_indexer
 POSTGRES_PASSWORD=${PG_PASS}
 ADMIN_API_JWT_SECRET=${JWT_SECRET}
 METRICS_TOKEN=${METRICS_TOK}

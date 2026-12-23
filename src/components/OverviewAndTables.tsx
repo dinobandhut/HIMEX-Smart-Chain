@@ -7,6 +7,7 @@ import {
   ExplorerLog,
   ExplorerStats,
   ExplorerTransaction,
+  HmxPriceSnapshot,
   TataExplorerClient,
 } from '../services/explorerClient';
 import { formatGwei, formatTata, formatUnixTimestamp, shortHash } from './Formatters';
@@ -64,8 +65,29 @@ export function EmptyNodeNotice({
   );
 }
 
+function formatUsdPrice(raw: string | number | null | undefined): string | null {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  if (num >= 1) {
+    return `$${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+  }
+  if (num >= 0.01) {
+    return `$${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
+  }
+  return `$${num.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 8 })}`;
+}
+
+function formatCompactUsd(num: number | null | undefined): string | null {
+  if (typeof num !== 'number' || !Number.isFinite(num) || num <= 0) return null;
+  if (num >= 1_000_000_000) return `$${(num / 1_000_000_000).toFixed(2)}B`;
+  if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)}M`;
+  if (num >= 1_000) return `$${(num / 1_000).toFixed(2)}K`;
+  return `$${num.toFixed(2)}`;
+}
+
 export function OverviewSection({
   stats,
+  hmxPrice,
   blocks,
   transactions,
   loading,
@@ -78,6 +100,7 @@ export function OverviewSection({
   onSelectAddress,
 }: {
   stats: ExplorerStats | null;
+  hmxPrice?: HmxPriceSnapshot | null;
   blocks: ExplorerBlock[];
   transactions: ExplorerTransaction[];
   loading: boolean;
@@ -86,6 +109,18 @@ export function OverviewSection({
   onViewAllBlocks: () => void;
   onViewAllTxs: () => void;
 } & NavCallbacks) {
+  const effectivePriceRaw = hmxPrice?.priceUsd ?? stats?.hmxMarketPriceUsd ?? stats?.hmxPriceUsdt ?? null;
+  const effectivePriceNum = Number(effectivePriceRaw);
+  const formattedPrice = formatUsdPrice(effectivePriceRaw);
+  const change24h = hmxPrice?.change24hPct ?? stats?.hmxChange24hPct ?? null;
+  const marketCapUsd = hmxPrice?.marketCapUsd ?? stats?.hmxMarketCapUsd ?? null;
+  const fdvUsd = Number.isFinite(effectivePriceNum) && effectivePriceNum > 0
+    ? effectivePriceNum * 10_000_000_000
+    : null;
+  const formattedCap = formatCompactUsd(marketCapUsd ?? fdvUsd);
+  const capLabel = marketCapUsd ? 'Market Cap' : 'FDV (10B HMX)';
+  const sourceLabel = hmxPrice?.sourceLabel ?? stats?.hmxPriceSourceLabel ?? (formattedPrice ? 'Chain Ref' : null);
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
@@ -118,6 +153,50 @@ export function OverviewSection({
                   <span>Source: {stats.source === 'indexer-api' ? 'PostgreSQL Indexer' : 'Direct JSON-RPC'}</span>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Live HMX Price Bar */}
+      <div className="bg-white border border-slate-200 rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <img
+            src={TATA_CHAIN_CONFIG.logoUrl}
+            alt="HMX"
+            className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+          />
+          <div>
+            <div className="text-xs font-medium text-slate-500">HMX Live Price (USD)</div>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
+              <span className="text-2xl font-semibold font-mono tabular-nums text-slate-900">
+                {loading && !formattedPrice ? '...' : formattedPrice ?? '—'}
+              </span>
+              {typeof change24h === 'number' && Number.isFinite(change24h) && (
+                <span
+                  className={`text-xs font-mono font-semibold tabular-nums ${
+                    change24h >= 0 ? 'text-emerald-700' : 'text-red-700'
+                  }`}
+                >
+                  {change24h >= 0 ? '+' : ''}
+                  {change24h.toFixed(2)}% (24h)
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-6 text-xs">
+          {formattedCap && (
+            <div>
+              <div className="text-slate-500">{capLabel}</div>
+              <div className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900">{formattedCap}</div>
+            </div>
+          )}
+          <div>
+            <div className="text-slate-500">Price Feed</div>
+            <div className="mt-0.5 font-medium text-slate-900">
+              {sourceLabel ?? 'Awaiting Listing'}
             </div>
           </div>
         </div>

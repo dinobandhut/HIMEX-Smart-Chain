@@ -1,4 +1,4 @@
-# TataService Blockchain — Backend, Indexer & Hardened RPC Gateway (Phase 3)
+# HIMEX Smart Chain — Backend, Indexer & Hardened RPC Gateway
 
 ## Components
 - **PostgreSQL 16 Schema (`sql/001_init.sql`)**: Normalized tables for blocks, transactions, event logs, addresses, verified Solidity contracts, Beacon Chain validators, and finality checkpoints.

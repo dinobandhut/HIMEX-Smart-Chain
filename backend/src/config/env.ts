@@ -39,7 +39,7 @@ const EnvSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
-    .default('postgresql://tata_indexer:CHANGE_ME_STRONG_DB_PASSWORD@127.0.0.1:5432/tata_explorer'),
+    .default('postgresql://himex_indexer:CHANGE_ME_STRONG_DB_PASSWORD@127.0.0.1:5432/himex_explorer'),
   ADMIN_API_JWT_SECRET: z
     .string()
     .optional()
@@ -73,6 +73,36 @@ const EnvSchema = z.object({
       const withPrefix = trimmed.startsWith('0x') ? trimmed : `0x${trimmed}`;
       return /^0x[0-9a-fA-F]{64}$/.test(withPrefix) ? withPrefix : '';
     }),
+  CMC_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || ''),
+  CMC_ID: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const trimmed = v?.trim() || '';
+      return /^\d+$/.test(trimmed) ? trimmed : '';
+    }),
+  CMC_SLUG: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const trimmed = v?.trim().toLowerCase() || '';
+      return /^[a-z0-9-]+$/.test(trimmed) ? trimmed : '';
+    }),
+  COINGECKO_COIN_ID: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const trimmed = v?.trim().toLowerCase() || '';
+      return /^[a-z0-9-]+$/.test(trimmed) ? trimmed : '';
+    }),
+  COINGECKO_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || ''),
+  MARKET_PRICE_CACHE_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(60_000),
 });
 
 const parsedEnv = EnvSchema.parse(process.env);

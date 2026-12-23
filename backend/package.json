@@ -1,9 +1,9 @@
 {
-  "name": "tataservice-explorer-backend",
+  "name": "himex-explorer-backend",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Hardened JSON-RPC gateway, reorg-safe PostgreSQL indexer, Solidity contract verifier, and Tata Explorer API for TataService Blockchain (Chain ID 810161).",
+  "description": "Hardened JSON-RPC gateway, reorg-safe PostgreSQL indexer, Solidity contract verifier, and HIMEX Explorer API for HIMEX Smart Chain (Chain ID 810161).",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",

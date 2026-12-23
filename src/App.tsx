@@ -32,6 +32,7 @@ import {
   ExplorerLog,
   ExplorerStats,
   ExplorerTransaction,
+  HmxPriceSnapshot,
   TataExplorerClient,
   ValidatorRecord,
   VerifiedContractSummary,
@@ -164,6 +165,7 @@ export default function App() {
   const [searchError, setSearchError] = useState<string | null>(null);
 
   const [stats, setStats] = useState<ExplorerStats | null>(null);
+  const [hmxPrice, setHmxPrice] = useState<HmxPriceSnapshot | null>(null);
   const [blocks, setBlocks] = useState<ExplorerBlock[]>([]);
   const [transactions, setTransactions] = useState<ExplorerTransaction[]>([]);
   const [contracts, setContracts] = useState<VerifiedContractSummary[]>([]);
@@ -184,14 +186,16 @@ export default function App() {
     setNodeError(null);
     try {
       if (route.view === 'overview' || route.view === 'blocks' || route.view === 'transactions') {
-        const [s, b, t] = await Promise.all([
+        const [s, b, t, p] = await Promise.all([
           client.getStats(),
           client.getBlocks(20),
           client.getTransactions(20).catch(() => []),
+          route.view === 'overview' ? client.getHmxPrice() : Promise.resolve(null),
         ]);
         setStats(s);
         setBlocks(b);
         setTransactions(t);
+        if (p) setHmxPrice(p);
       } else if (route.view === 'block') {
         setBlockDetail(await client.getBlockDetail(route.id));
       } else if (route.view === 'tx') {
@@ -213,6 +217,23 @@ export default function App() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!isRouteAllowed('overview', siteMode) || route.view !== 'overview') return;
+    let active = true;
+    const refreshPrice = async () => {
+      const next = await client.getHmxPrice();
+      if (active && next) setHmxPrice(next);
+    };
+    void refreshPrice();
+    const timer = window.setInterval(() => {
+      void refreshPrice();
+    }, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [client, route.view, siteMode]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -610,6 +631,7 @@ export default function App() {
         {isRouteAllowed('overview', siteMode) && route.view === 'overview' && (
           <OverviewSection
             stats={stats}
+            hmxPrice={hmxPrice}
             blocks={blocks}
             transactions={transactions}
             loading={loading}
