@@ -5,6 +5,7 @@ import {
   ContractFactory,
   InterfaceAbi,
   JsonRpcProvider,
+  ZeroAddress,
   formatEther,
   isAddress,
   parseEther,
@@ -317,6 +318,36 @@ export function EmissionVault300YCard({
     }
   };
 
+  const handleBindInitialTarget = async (pool: 0 | 1) => {
+    setMsg(null);
+    if (!isAddress(vaultAddr.trim())) return;
+    const rawTarget = (pool === POOL_VALIDATOR ? validatorTargetInput : miningTargetInput).trim();
+    if (!isAddress(rawTarget)) {
+      setMsg({ type: 'error', text: 'Enter a valid deployed contract address to bind.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const signer = await ensureSigner();
+      const gasPrice = await getEffectiveGasPriceWei();
+      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
+      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (4B)';
+      setMsg({ type: 'info', text: `Confirm binding ${poolLabel} to ${shortHash(rawTarget, 8, 6)}...` });
+      const tx = await vault.bindInitialTarget(pool, rawTarget, { gasPrice });
+      await tx.wait();
+      setMsg({
+        type: 'success',
+        text: `Bound ${poolLabel} to ${shortHash(rawTarget, 8, 6)} (tx: ${shortHash(tx.hash, 8, 6)}).`,
+      });
+      await loadVaultStatus(vaultAddr.trim());
+    } catch (err: unknown) {
+      const e = err as { shortMessage?: string; message?: string };
+      setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Binding target contract failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleReleaseAll = async () => {
     setMsg(null);
     if (!isAddress(vaultAddr.trim())) return;
@@ -408,7 +439,36 @@ export function EmissionVault300YCard({
               <span className="text-slate-500 block">Releasable Now</span>
               <span className="font-mono font-semibold text-teal-700">{formatHmx(snapshot.releasableWei)} HMX</span>
             </div>
-            <div className="col-span-2 text-slate-500 font-mono truncate">Target: {snapshot.target}</div>
+            <div className="col-span-2 text-slate-500 font-mono truncate">
+              Target: {snapshot.target === ZeroAddress ? 'Not bound yet (ready to bind)' : snapshot.target}
+            </div>
+            {snapshot.target === ZeroAddress && isChainOwner && (
+              <div className="col-span-2 flex flex-wrap items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={poolId === POOL_VALIDATOR ? validatorTargetInput : miningTargetInput}
+                  onChange={(e) =>
+                    poolId === POOL_VALIDATOR
+                      ? setValidatorTargetInput(e.target.value)
+                      : setMiningTargetInput(e.target.value)
+                  }
+                  placeholder={
+                    poolId === POOL_VALIDATOR
+                      ? 'HimexValidatorDelegation 0x...'
+                      : 'HimexPoWMiner 0x...'
+                  }
+                  className="flex-1 min-w-[180px] px-2.5 py-1.5 text-[11px] font-mono bg-white border border-slate-300 rounded"
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleBindInitialTarget(poolId)}
+                  className="px-3 py-1.5 text-[11px] font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded whitespace-nowrap"
+                >
+                  Bind Target
+                </button>
+              </div>
+            )}
             {snapshot.nextHalvingTime > 0 && (
               <div className="col-span-2 text-slate-500">
                 Next 3Y Halving: {new Date(snapshot.nextHalvingTime * 1000).toLocaleDateString()}

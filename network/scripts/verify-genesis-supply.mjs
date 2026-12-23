@@ -62,6 +62,19 @@ if (combinedSupplyWei !== EXPECTED_TOTAL_WEI) {
   );
 }
 
+const VAULT_ADDR = (process.env.HIMEX_GENESIS_VAULT_ADDR || '0x0000000000000000000000000000000000008101').toLowerCase();
+const EXPECTED_VAULT_WEI = 8_000_000_000n * WEI_PER_TATA;
+const vaultEntry = Object.entries(genesis.alloc || {}).find(([addr]) => addr.toLowerCase() === VAULT_ADDR)?.[1];
+const vaultBalanceWei = vaultEntry ? BigInt(vaultEntry.balance || '0x0') : 0n;
+const vaultEmbedded = Boolean(
+  vaultEntry &&
+  vaultBalanceWei === EXPECTED_VAULT_WEI &&
+  vaultEntry.code &&
+  vaultEntry.code.length > 100 &&
+  vaultEntry.storage &&
+  Object.keys(vaultEntry.storage).length >= 5
+);
+
 console.log(
   JSON.stringify(
     {
@@ -69,6 +82,11 @@ console.log(
       blockchain: 'HIMEX Smart Chain',
       symbol: 'HMX',
       chainId: EXPECTED_CHAIN_ID,
+      genesisVaultAddress: vaultEmbedded ? VAULT_ADDR : null,
+      genesisVaultLockedHMX: (vaultBalanceWei / WEI_PER_TATA).toString(),
+      genesisVaultEmbedded: vaultEmbedded,
+      validatorPoolHMX: vaultEmbedded ? '4000000000' : '0',
+      miningPoolHMX: vaultEmbedded ? '4000000000' : '0',
       executionAllocHMX: (executionAllocWei / WEI_PER_TATA).toString(),
       beaconGenesisValidators: valCount.toString(),
       beaconStakeHMX: (beaconStakeWei / WEI_PER_TATA).toString(),

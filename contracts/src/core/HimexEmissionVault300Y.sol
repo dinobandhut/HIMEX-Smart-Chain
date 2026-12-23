@@ -310,6 +310,16 @@ contract HimexEmissionVault300Y {
             : 0;
     }
 
+    /// @notice One-time binding for a Genesis-preloaded vault whose pool target starts as address(0).
+    ///         Rejects EOA wallets and cannot be called again once bound (subsequent changes require 7-day timelock).
+    function bindInitialTarget(Pool pool, address payable newTarget) external onlyOwner {
+        PoolState storage p = _pools[pool];
+        require(p.target == address(0), "HimexVault300Y: target already bound");
+        require(newTarget != address(0) && newTarget.code.length > 0, "HimexVault300Y: target must be contract");
+        p.target = newTarget;
+        emit TargetChangeExecuted(pool, address(0), newTarget);
+    }
+
     /// @notice Schedule a timelocked change to the destination reward contract (must be a contract, never an EOA).
     function scheduleTargetChange(Pool pool, address payable newTarget) external onlyOwner {
         require(newTarget != address(0) && newTarget.code.length > 0, "HimexVault300Y: target must be contract");
@@ -385,6 +395,7 @@ contract HimexEmissionVault300Y {
         p.releasedWei += amount;
 
         address payable target = p.target;
+        require(target != address(0) && target.code.length > 0, "HimexVault300Y: target not bound");
         bytes memory payload = pool == Pool.Validator
             ? abi.encodeWithSignature("fundRewardReserve()")
             : abi.encodeWithSignature("fundPool()");

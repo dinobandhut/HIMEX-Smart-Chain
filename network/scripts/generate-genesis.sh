@@ -26,11 +26,8 @@ export GENESIS_VALIDATOR_COUNT="${GENESIS_VALIDATOR_COUNT:-4}"
 export VALIDATOR_STAKE_TATA="${VALIDATOR_STAKE_TATA:-32}"
 export GENESIS_TIMESTAMP="${GENESIS_TIMESTAMP:-$(date +%s)}"
 
-export TATA_STAKING_REWARDS_ADDR="${TATA_STAKING_REWARDS_ADDR:-0x7a7a000000000000000000000000000000000001}"
-export TATA_ECOSYSTEM_ADDR="${TATA_ECOSYSTEM_ADDR:-0x7a7a000000000000000000000000000000000002}"
-export TATA_TREASURY_ADDR="${TATA_TREASURY_ADDR:-0x7a7a000000000000000000000000000000000003}"
-export TATA_LIQUIDITY_ADDR="${TATA_LIQUIDITY_ADDR:-0x7a7a000000000000000000000000000000000004}"
-export TATA_VALIDATOR_OPS_ADDR="${TATA_VALIDATOR_OPS_ADDR:-0x7a7a000000000000000000000000000000000005}"
+export HIMEX_OWNER_ADDRESS="${HIMEX_OWNER_ADDRESS:-0x3f48248ffe235a5205d1d781fb6c852c71fc1556}"
+export HIMEX_GENESIS_VAULT_ADDR="${HIMEX_GENESIS_VAULT_ADDR:-0x0000000000000000000000000000000000008101}"
 
 mkdir -p "${DATA_DIR}/jwt" "${DATA_DIR}/geth" "${DATA_DIR}/lighthouse-bn" "${DATA_DIR}/lighthouse-vc"
 chmod 700 "${DATA_DIR}/jwt"
@@ -50,50 +47,88 @@ if [[ -f "${CONSENSUS_DIR}/genesis.ssz" && ! -f "${MNEMONIC_YAML}" && "${FORCE_R
   exit 0
 fi
 
-echo "Updating ${EXEC_DIR}/genesis.json with exact 10,000,000,000 HMX allocation..."
-node -e '
-const fs = require("fs");
+echo "Updating ${EXEC_DIR}/genesis.json with 4B Validator + 4B Mining locked in Genesis Vault + 2B Reserve..."
+node --input-type=module -e '
+import fs from "node:fs";
+import path from "node:path";
+import { keccak256, AbiCoder } from "ethers";
+
 const genesisPath = process.argv[1];
+const rootDir = process.argv[2];
 const genesis = JSON.parse(fs.readFileSync(genesisPath, "utf8"));
 
 const WEI = 10n ** 18n;
 const TOTAL_SUPPLY = 10_000_000_000n * WEI;
+const VALIDATOR_POOL = 4_000_000_000n * WEI;
+const MINING_POOL = 4_000_000_000n * WEI;
+const VAULT_TOTAL = VALIDATOR_POOL + MINING_POOL;
+
 const valCount = BigInt(process.env.GENESIS_VALIDATOR_COUNT || "4");
 const valStake = BigInt(process.env.VALIDATOR_STAKE_TATA || "32");
 const beaconStake = valCount * valStake * WEI;
+const ownerReserve = TOTAL_SUPPLY - VAULT_TOTAL - beaconStake;
 
-const stakingRewards = 2_400_000_000n * WEI;
-const ecosystem = 3_000_000_000n * WEI;
-const treasury = 2_500_000_000n * WEI;
-const liquidity = 2_000_000_000n * WEI;
-const ops = TOTAL_SUPPLY - beaconStake - stakingRewards - ecosystem - treasury - liquidity;
-
-if (ops < 0n) {
-  throw new Error("Genesis validator stake exceeds available operations allocation");
+if (ownerReserve < 0n) {
+  throw new Error("Genesis validator stake exceeds 2B treasury/reserve allocation");
 }
 
 const ts = BigInt(process.env.GENESIS_TIMESTAMP || Math.floor(Date.now() / 1000));
 genesis.timestamp = "0x" + ts.toString(16);
 
+const vaultAddr = (process.env.HIMEX_GENESIS_VAULT_ADDR || "0x0000000000000000000000000000000000008101").toLowerCase();
+const ownerAddr = (process.env.HIMEX_OWNER_ADDRESS || "0x3f48248ffe235a5205d1d781fb6c852c71fc1556").toLowerCase();
+
+// Load verified HimexEmissionVault300Y deployed bytecode from existing genesis or artifact file
+let vaultBytecode = genesis.alloc?.[vaultAddr]?.code || "";
+if (!vaultBytecode) {
+  const artifactPath = path.join(rootDir, "src/contracts/himexEmissionVault300YArtifact.ts");
+  const artifactSrc = fs.readFileSync(artifactPath, "utf8");
+  const match = artifactSrc.match(/HIMEX_EMISSION_VAULT_300Y_DEPLOYED_BYTECODE\s*=\s*"(0x[0-9a-fA-F]+)"/);
+  if (!match) {
+    throw new Error("Could not find HIMEX_EMISSION_VAULT_300Y_DEPLOYED_BYTECODE");
+  }
+  vaultBytecode = match[1];
+}
+
+const coder = AbiCoder.defaultAbiCoder();
+const pad32Hex = (n) => "0x" + n.toString(16).padStart(64, "0");
+const addr32Hex = (a) => "0x" + a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+const slotAdd = (baseHex, offset) => pad32Hex(BigInt(baseHex) + BigInt(offset));
+
+// Verified solc storage layout: slot 0 = owner, slot 3 = _pools mapping (PoolState: target=0, fundedWei=1, releasedWei=2, startTime=3)
+const valBase = keccak256(coder.encode(["uint256", "uint256"], [0n, 3n]));
+const minBase = keccak256(coder.encode(["uint256", "uint256"], [1n, 3n]));
+
+const storage = {
+  [pad32Hex(0n)]: addr32Hex(ownerAddr),
+  [slotAdd(valBase, 1)]: pad32Hex(VALIDATOR_POOL),
+  [slotAdd(valBase, 3)]: pad32Hex(ts),
+  [slotAdd(minBase, 1)]: pad32Hex(MINING_POOL),
+  [slotAdd(minBase, 3)]: pad32Hex(ts),
+};
+
 const eip4788Addr = "0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02";
 const eip4788 = genesis.alloc[eip4788Addr];
 genesis.alloc = {
-  [eip4788Addr]: eip4788
+  [eip4788Addr]: eip4788,
+  [vaultAddr]: {
+    balance: "0x" + VAULT_TOTAL.toString(16),
+    code: vaultBytecode,
+    storage,
+  },
+  [ownerAddr]: {
+    balance: "0x" + ownerReserve.toString(16),
+  },
 };
-const addAlloc = (addr, amount) => {
-  const key = addr.toLowerCase();
-  const prev = genesis.alloc[key] ? BigInt(genesis.alloc[key].balance || "0x0") : 0n;
-  genesis.alloc[key] = { balance: "0x" + (prev + amount).toString(16) };
-};
-addAlloc(process.env.TATA_STAKING_REWARDS_ADDR, stakingRewards);
-addAlloc(process.env.TATA_ECOSYSTEM_ADDR, ecosystem);
-addAlloc(process.env.TATA_TREASURY_ADDR, treasury);
-addAlloc(process.env.TATA_LIQUIDITY_ADDR, liquidity);
-addAlloc(process.env.TATA_VALIDATOR_OPS_ADDR, ops);
 
 fs.writeFileSync(genesisPath, JSON.stringify(genesis, null, 2) + "\n");
-console.log("Updated genesis.json timestamp=" + genesis.timestamp + " beaconStakeHMX=" + (beaconStake / WEI).toString());
-' "${EXEC_DIR}/genesis.json"
+console.log(
+  "Updated genesis.json timestamp=" + genesis.timestamp +
+  " vault=" + vaultAddr + " (4B Validator + 4B Mining)" +
+  " owner=" + ownerAddr + " (" + (ownerReserve / WEI).toString() + " HMX)" +
+  " beaconStake=" + (beaconStake / WEI).toString() + " HMX"
+);
+' "${EXEC_DIR}/genesis.json" "${ROOT_DIR}"
 
 sed -i.bak -E "s/^MIN_GENESIS_TIME:.*/MIN_GENESIS_TIME: ${GENESIS_TIMESTAMP}/" "${CONSENSUS_DIR}/config.yaml"
 sed -i.bak -E "s/^MIN_GENESIS_ACTIVE_VALIDATOR_COUNT:.*/MIN_GENESIS_ACTIVE_VALIDATOR_COUNT: ${GENESIS_VALIDATOR_COUNT}/" "${CONSENSUS_DIR}/config.yaml"

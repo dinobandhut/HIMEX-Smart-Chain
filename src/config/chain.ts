@@ -269,20 +269,21 @@ export const EMISSION_300Y_CONFIG = {
   era0BlockRewardWei: '253678335870116692034',
 } as const;
 
+export const DEFAULT_EMISSION_VAULT_300Y_ADDRESS = '0x0000000000000000000000000000000000008101';
 export const EMISSION_VAULT_300Y_POOL_CAP_HMX = EMISSION_300Y_CONFIG.poolCapHmx;
 export const EMISSION_VAULT_300Y_YEARS = EMISSION_300Y_CONFIG.years;
 const STORAGE_EMISSION_VAULT_300Y_KEY = 'himex_emission_vault_300y_address';
 
 export function getSavedEmissionVault300YAddress(): string {
   const envAddr = (import.meta.env.VITE_HIMEX_EMISSION_VAULT_300Y_ADDRESS as string | undefined)?.trim() || '';
-  if (typeof window === 'undefined') return envAddr;
+  if (typeof window === 'undefined') return envAddr || DEFAULT_EMISSION_VAULT_300Y_ADDRESS;
   const params = new URLSearchParams(window.location.search);
   const queryAddr = params.get('vault300y')?.trim() || '';
   if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
     window.localStorage.setItem(STORAGE_EMISSION_VAULT_300Y_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_EMISSION_VAULT_300Y_KEY)?.trim() || envAddr;
+  return window.localStorage.getItem(STORAGE_EMISSION_VAULT_300Y_KEY)?.trim() || envAddr || DEFAULT_EMISSION_VAULT_300Y_ADDRESS;
 }
 
 export function saveEmissionVault300YAddress(address: string): void {
