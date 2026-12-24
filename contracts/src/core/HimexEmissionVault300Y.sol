@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 /**
  * @title HimexEmissionVault300Y
- * @notice Immutable 300-year, 12-second-block, 3%-decrease-per-3-years emission vault
+ * @notice Immutable 300-year, 12-second-block, 10%-decrease-per-3-years emission vault
  *         for HIMEX Smart Chain (HMX, Chain ID 810161).
  *
  *         Fixed Supply Split (Total Supply: 10,000,000,000 HMX):
@@ -11,18 +11,23 @@ pragma solidity ^0.8.24;
  *         - PoW Mining Pool    : 4,000,000,000 HMX (40%) over 300 years (100 periods of 3 years)
  *         - Treasury/Ecosystem : 2,000,000,000 HMX (20%) kept outside this vault
  *
- *         12-Second Block & 3% / 3-Year Decay Math (R(n) = R0 * 0.97^n, n = 0..99):
+ *         12-Second Block & 10% / 3-Year Decay Math (R(n) = R0 * 0.90^n, n = 0..99):
  *         - BLOCK_TIME_SECONDS      = 12 s
  *         - BLOCKS_PER_YEAR         = 2,628,000 blocks
  *         - HALVING_INTERVAL        = 3 years (94,608,000 s = 7,884,000 blocks)
  *         - TOTAL_ERAS              = 100 periods (300 years = 788,400,000 blocks)
- *         - Retention factor        = 0.97 (97% of previous period; -3% every 3 years)
- *         - Geometric sum           = (1 - 0.97^100) / 0.03 ~= 31.7482497358
- *         - Period 0 (Y1-Y3) budget = 125,991,197.413539 HMX (~15.980619 HMX / 12s block)
- *         - Period 1 (Y4-Y6) budget = 122,211,461.491132 HMX (~15.501200 HMX / 12s block)
- *         - Period 10 (Y31-Y33)     =  92,908,948.749125 HMX (~11.784494 HMX / 12s block)
- *         - Period 99 (Y298-Y300)   =   6,176,492.178906 HMX (~ 0.783421 HMX / 12s block)
- *         - Exact 100-period sum    = 4,000,000,000 HMX (period 99 absorbs <= 53 wei dust).
+ *         - Retention factor        = 0.90 (90% of previous period; -10% every 3 years)
+ *         - Geometric sum           = (1 - 0.90^100) / 0.10 ~= 9.9997343860
+ *         - Period 0 (Y1-Y3) budget = 400,010,624.841766 HMX (~50.737015 HMX / 12s block)
+ *         - Period 1 (Y4-Y6) budget = 360,009,562.357589 HMX (~45.663313 HMX / 12s block)
+ *         - Period 10 (Y31-Y33)     = 139,475,080.693253 HMX (~17.690903 HMX / 12s block)
+ *         - Period 99 (Y298-Y300)   =      11,805.379740 HMX (~ 0.001497 HMX / 12s block)
+ *         - 300th Year (per pool)   =       3,935.126580 HMX / year (~10.781169 HMX / day)
+ *         - Exact 100-period sum    = 4,000,000,000 HMX (period 99 absorbs <= 64 wei dust).
+ *
+ *         Transaction Requirement Scaling:
+ *         - Starts at 1 tx (Days 0-9) and increases by +1 transaction every 10 days
+ *           (requiredTxCount = 1 + floor(elapsed / 10 days)).
  *
  *         Future Scaling Guarantee (Validators & Miners Growth):
  *         - Emission caps depend strictly on elapsed time (NOT validator count or miner count).
@@ -57,15 +62,19 @@ contract HimexEmissionVault300Y {
     uint256 public constant YEARS_COUNT = 300;
     uint256 public constant HALVING_YEARS = 3; // 3-year period duration
     uint256 public constant TOTAL_ERAS = 100; // 300 / 3 (periods 0..99)
-    uint256 public constant DECAY_BPS = 300; // 3% reduction every 3-year period
-    uint256 public constant RETENTION_NUM = 97; // 97% retained (0.97)
+    uint256 public constant DECAY_BPS = 1000; // 10% reduction every 3-year period
+    uint256 public constant RETENTION_NUM = 90; // 90% retained (0.90)
     uint256 public constant RETENTION_DEN = 100;
     uint256 public constant RAY = 1e27;
-    uint256 public constant RATIO_RAY = 970_000_000_000_000_000_000_000_000; // 0.97 * 1e27
-    // floor((1 - 0.97^100) * 1e27)
-    uint256 public constant ONE_MINUS_R100_RAY = 952_447_492_074_594_238_838_720_350;
-    // floor(4_000_000_000e18 * 0.03 / (1 - 0.97^100))
-    uint256 public constant ERA0_BUDGET_WEI = 125_991_197_413_538_658_914_919_093;
+    uint256 public constant RATIO_RAY = 900_000_000_000_000_000_000_000_000; // 0.90 * 1e27
+    // floor((1 - 0.90^100) * 1e27)
+    uint256 public constant ONE_MINUS_R100_RAY = 999_973_438_601_112_412_523_066_121;
+    // floor(4_000_000_000e18 * 0.10 / (1 - 0.90^100))
+    uint256 public constant ERA0_BUDGET_WEI = 400_010_624_841_765_695_246_904_246;
+
+    uint256 public constant TX_REQ_BASE = 1; // Starting tx requirement (Days 0-9)
+    uint256 public constant TX_REQ_STEP_DAYS = 10; // +1 tx requirement every 10 days
+    uint256 public constant TX_REQ_INTERVAL = 10 days; // 864,000 seconds
 
     uint256 public constant LOCK_DURATION = 300 * 365 days; // 9,460,800,000 seconds
     uint256 public constant HALVING_INTERVAL = 3 * 365 days; // 94,608,000 seconds
@@ -234,7 +243,7 @@ contract HimexEmissionVault300Y {
         return eraBudget(era) / (HALVING_YEARS * 365);
     }
 
-    /// @notice Exact cumulative unlocked cap for `elapsed` seconds under the 300-year 3%-per-3Y-decay curve.
+    /// @notice Exact cumulative unlocked cap for `elapsed` seconds under the 300-year 10%-per-3Y-decay curve.
     function cumulativeCapForElapsed(uint256 elapsed) public pure returns (uint256) {
         if (elapsed == 0) return 0;
         if (elapsed >= LOCK_DURATION) return MAX_POOL_ALLOCATION;
@@ -251,7 +260,20 @@ contract HimexEmissionVault300Y {
         return total > MAX_POOL_ALLOCATION ? MAX_POOL_ALLOCATION : total;
     }
 
-    /// @notice Current halving era (0..99, or 100 once 300 years complete) for `pool`.
+    /// @notice Required transaction count after `elapsed` seconds (+1 every 10 days, starting at 1).
+    function requiredTxCountForElapsed(uint256 elapsed) public pure returns (uint256) {
+        uint256 capped = elapsed > LOCK_DURATION ? LOCK_DURATION : elapsed;
+        return TX_REQ_BASE + (capped / TX_REQ_INTERVAL);
+    }
+
+    /// @notice Current required transaction count for `pool` (+1 every 10 days from startTime).
+    function requiredTxCount(Pool pool) external view returns (uint256) {
+        PoolState storage p = _pools[pool];
+        if (p.startTime == 0 || block.timestamp <= p.startTime) return TX_REQ_BASE;
+        return requiredTxCountForElapsed(block.timestamp - p.startTime);
+    }
+
+    /// @notice Current 3-year period (0..99, or 100 once 300 years complete) for `pool`.
     function currentEra(Pool pool) public view returns (uint256) {
         PoolState storage p = _pools[pool];
         if (p.startTime == 0 || block.timestamp <= p.startTime) return 0;

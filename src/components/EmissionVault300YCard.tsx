@@ -79,11 +79,11 @@ interface EraRow {
   blockRewardHmx: number;
 }
 
-// Show key periods across the 300-year (100-period, -3% every 3Y) curve
+// Show key periods across the 300-year (100-period, -10% every 3Y) curve
 const DISPLAY_ERAS = [0, 1, 2, 3, 4, 5, 6, 9, 10, 15, 20, 33, 50, 75, 99];
 
-const GEOMETRIC_SUM_097_100 = (1 - Math.pow(0.97, 100)) / 0.03;
-const ERA0_BUDGET_HMX = EMISSION_300Y_CONFIG.poolCapHmx / GEOMETRIC_SUM_097_100;
+const GEOMETRIC_SUM_090_100 = (1 - Math.pow(0.9, 100)) / 0.1;
+const ERA0_BUDGET_HMX = EMISSION_300Y_CONFIG.poolCapHmx / GEOMETRIC_SUM_090_100;
 
 function computeEraRow(era: number): EraRow {
   const budgetHmx = ERA0_BUDGET_HMX * Math.pow(EMISSION_300Y_CONFIG.retentionFactor, era);
@@ -268,7 +268,7 @@ export function EmissionVault300YCard({
       saveEmissionVault300YAddress(deployed);
       setMsg({
         type: 'success',
-        text: `300-Year (-3% / 3Y) Vault deployed at ${deployed}. Ready to lock up to 4B HMX per pool.`,
+        text: `300-Year (-10% / 3Y) Vault deployed at ${deployed}. Ready to lock up to 4B HMX per pool.`,
       });
       await loadVaultStatus(deployed);
       await onRefreshWallet();
@@ -474,7 +474,7 @@ export function EmissionVault300YCard({
             )}
             {snapshot.nextHalvingTime > 0 && (
               <div className="col-span-2 text-slate-500">
-                Next 3% Reduction (3Y): {new Date(snapshot.nextHalvingTime * 1000).toLocaleDateString()}
+                Next 10% Reduction (3Y): {new Date(snapshot.nextHalvingTime * 1000).toLocaleDateString()}
                 {snapshot.unlockEndTime > 0 &&
                   ` · 300Y End: ${new Date(snapshot.unlockEndTime * 1000).toLocaleDateString()}`}
               </div>
@@ -527,10 +527,10 @@ export function EmissionVault300YCard({
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              300-Year Emission Vault (12s Block · -3% / 3Y · 4B + 4B)
+              300-Year Emission Vault (12s Block · -10% / 3Y · 4B + 4B)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Fixed 4B HMX for PoS Validators + 4B HMX for PoW Mining over 300 years (100 periods of 3 years, 788.4M blocks @ 12s). Formula: R(n) = R₀ × 0.97ⁿ — reward decreases 3% every 3 years regardless of validator or miner count.
+              Fixed 4B HMX for PoS Validators + 4B HMX for PoW Mining over 300 years (100 periods of 3 years, 788.4M blocks @ 12s). Formula: R(n) = R₀ × 0.90ⁿ (−10% every 3 years). Transactions required per block: starts at {EMISSION_300Y_CONFIG.txReqBase} tx and rises +1 every {EMISSION_300Y_CONFIG.txReqStepDays} days (Year 300: {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')} txs/block).
             </p>
           </div>
         </div>
@@ -756,7 +756,7 @@ export function EmissionVault300YCard({
           onClick={() => setShowSchedule((prev) => !prev)}
           className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100"
         >
-          <span>300-Year Emission Schedule (R(n) = R₀ × 0.97ⁿ · -3% every 3Y · 100 Periods)</span>
+          <span>300-Year Emission Schedule (R(n) = R₀ × 0.90ⁿ · -10% every 3Y · 100 Periods)</span>
           {showSchedule ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
         {showSchedule && (

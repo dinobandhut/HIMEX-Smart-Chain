@@ -2135,7 +2135,7 @@ class HimexMobileNodeMiner(
                 }}
                 className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded whitespace-nowrap"
               >
-                300Y · 12s · -3%/3Y Preset
+                300Y · 12s · -10%/3Y Preset
               </button>
             </div>
 
@@ -2432,7 +2432,7 @@ class HimexMobileNodeMiner(
                               }}
                               className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 disabled:opacity-50 border border-teal-200 rounded-md whitespace-nowrap"
                             >
-                              Fill 300Y / -3% per 3Y (12s)
+                              Fill 300Y / -10% per 3Y (12s)
                             </button>
                             <button
                               type="submit"

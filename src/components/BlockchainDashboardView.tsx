@@ -506,7 +506,10 @@ export function BlockchainDashboardView({
     ['Emission Duration', `${EMISSION_300Y_CONFIG.years} Years (${EMISSION_300Y_CONFIG.totalEras} periods)`],
     ['Reward Reduction', `${EMISSION_300Y_CONFIG.decayPercentPerPeriod}% every ${EMISSION_300Y_CONFIG.halvingYears} Years (×${EMISSION_300Y_CONFIG.retentionFactor})`],
     ['Period 0 Reward (Y1–Y3)', `${Number(EMISSION_300Y_CONFIG.era0BlockRewardHmx).toFixed(6)} HMX / block`],
-    ['Period 99 Reward (Y298–Y300)', `${Number(EMISSION_300Y_CONFIG.era99BlockRewardHmx).toFixed(6)} HMX / block`],
+    ['300th Year Reward (per pool)', `${Number(EMISSION_300Y_CONFIG.era99YearHmx).toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX / yr`],
+    ['Period 99 Block Reward', `${Number(EMISSION_300Y_CONFIG.era99BlockRewardHmx).toFixed(6)} HMX / block`],
+    ['Tx Required Per Block', `Starts at ${EMISSION_300Y_CONFIG.txReqBase} tx, +1 every ${EMISSION_300Y_CONFIG.txReqStepDays} days`],
+    ['Tx/Block Req at Year 300', `${EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')} txs / block`],
     ['Genesis Validators', `${GENESIS_VALIDATORS_COUNT} × ${GENESIS_VALIDATOR_STAKE_HMX} HMX (${GENESIS_BEACON_STAKE_HMX} HMX total)`],
     ['Transfer Gas Fee Ref', `$${stats?.transferFeeUsdt ?? '0.25'} USDT`],
     ['Public Validator Bond', `$${PUBLIC_VALIDATOR_REQUIRED_USDT.toLocaleString('en-US')} USDT eq. HMX`],
@@ -758,7 +761,7 @@ export function BlockchainDashboardView({
               300-Year Tokenomics &amp; Fixed Supply Allocation
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Formula: R(n) = R₀ × 0.97ⁿ (n = 0–99) · Reward decreases 3% every 3 years over 100 periods (300 years) per 4B HMX pool.
+              Formula: R(n) = R₀ × 0.90ⁿ (n = 0–99) · Reward decreases 10% every 3 years over 100 periods (300 years) per 4B HMX pool · Tx requirement +1 every 10 days.
             </p>
           </div>
           <span className="text-xs font-mono font-semibold text-slate-800">
@@ -801,29 +804,36 @@ export function BlockchainDashboardView({
             ))}
           </div>
 
-          <div className="border-t border-slate-200 pt-4">
-            <div className="text-xs font-semibold text-slate-800 mb-2.5">
-              Per-Pool 3-Year Emission Curve (Validator 4B OR Mining 4B · R(n) = R₀ × 0.97ⁿ)
+          <div className="border-t border-slate-200 pt-4 space-y-3">
+            <div className="text-xs font-semibold text-slate-800">
+              Per-Pool 3-Year Emission Curve (Validator 4B OR Mining 4B · R(n) = R₀ × 0.90ⁿ)
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {[0, 1, 10, 99].map((n) => {
                 const r0 = Number(EMISSION_300Y_CONFIG.era0BudgetHmx);
-                const budget = r0 * Math.pow(0.97, n);
+                const budget = r0 * Math.pow(0.9, n);
                 const perBlock = budget / EMISSION_300Y_CONFIG.halvingIntervalBlocks;
+                const budgetLabel =
+                  budget >= 1_000_000
+                    ? `${(budget / 1_000_000).toFixed(2)}M HMX`
+                    : `${budget.toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX`;
                 return (
                   <div key={n} className="bg-slate-50 border border-slate-200 rounded-md p-3">
                     <div className="text-[11px] text-slate-500">
                       Period #{n} (Y{n * 3 + 1}–{(n + 1) * 3})
                     </div>
                     <div className="mt-1 font-mono font-semibold text-slate-900">
-                      {(budget / 1_000_000).toFixed(2)}M HMX
+                      {budgetLabel}
                     </div>
                     <div className="mt-0.5 font-mono text-[11px] text-teal-700">
-                      {perBlock.toFixed(4)} HMX / 12s block
+                      {perBlock.toFixed(n === 99 ? 6 : 4)} HMX / 12s block
                     </div>
                   </div>
                 );
               })}
+            </div>
+            <div className="text-[11px] text-slate-600 font-mono">
+              300th Year (per 4B pool): {Number(EMISSION_300Y_CONFIG.era99YearHmx).toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX/year · {Number(EMISSION_300Y_CONFIG.era99DayHmx).toFixed(2)} HMX/day · Tx Required/Block: Day 0 = 1, Day 10 = 2, Year 1 = 37, Year 300 = {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')} txs/block (+1 every 10 days).
             </div>
           </div>
         </div>
