@@ -35,7 +35,7 @@ Build a native Android (Kotlin / Java / Flutter / React Native) mobile node mini
 ## 3. Enabling Zero-Gas Mobile Claims & Manual Pending Ledger
 To enable gasless mobile mining and manual pending-balance claims:
 
-1. Add these two lines to `~/tataservice-blockchain/.env` on your server (use a dedicated small gas-only wallet key for `MINER_RELAYER_PRIVATE_KEY`):
+1. Add these two lines to `~/HIMEX-Smart-Chain/.env` on your server (use a dedicated small gas-only wallet key for `MINER_RELAYER_PRIVATE_KEY`):
    ```env
    MINER_CONTRACT_ADDRESS="0xYOUR_DEPLOYED_POW_MINER_ADDRESS"
    MINER_RELAYER_PRIVATE_KEY="0xYOUR_DEDICATED_GAS_RELAYER_PRIVATE_KEY"

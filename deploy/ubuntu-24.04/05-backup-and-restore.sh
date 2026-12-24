@@ -16,7 +16,7 @@ fi
 
 MODE="${1:-}"
 TARGET="${2:-}"
-APP_DIR="/opt/tataservice"
+APP_DIR="/opt/himex"
 DATA_DIR="/var/lib/tataservice"
 
 if [[ -z "${MODE}" ]] || [[ -z "${TARGET}" ]]; then

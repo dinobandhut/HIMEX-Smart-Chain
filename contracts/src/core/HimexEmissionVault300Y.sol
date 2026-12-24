@@ -3,24 +3,26 @@ pragma solidity ^0.8.24;
 
 /**
  * @title HimexEmissionVault300Y
- * @notice Immutable 300-year, 12-second-block, 3-year-halving emission vault
+ * @notice Immutable 300-year, 12-second-block, 3%-decrease-per-3-years emission vault
  *         for HIMEX Smart Chain (HMX, Chain ID 810161).
  *
  *         Fixed Supply Split (Total Supply: 10,000,000,000 HMX):
- *         - PoS Validator Pool : 4,000,000,000 HMX (40%) over 300 years (100 halving eras of 3 years)
- *         - PoW Mining Pool    : 4,000,000,000 HMX (40%) over 300 years (100 halving eras of 3 years)
+ *         - PoS Validator Pool : 4,000,000,000 HMX (40%) over 300 years (100 periods of 3 years)
+ *         - PoW Mining Pool    : 4,000,000,000 HMX (40%) over 300 years (100 periods of 3 years)
  *         - Treasury/Ecosystem : 2,000,000,000 HMX (20%) kept outside this vault
  *
- *         12-Second Block & 3-Year Halving Math (Exact uint256 geometric curve, denom = 2^100 - 1):
+ *         12-Second Block & 3% / 3-Year Decay Math (R(n) = R0 * 0.97^n, n = 0..99):
  *         - BLOCK_TIME_SECONDS      = 12 s
  *         - BLOCKS_PER_YEAR         = 2,628,000 blocks
  *         - HALVING_INTERVAL        = 3 years (94,608,000 s = 7,884,000 blocks)
- *         - TOTAL_ERAS              = 100 eras (300 years = 788,400,000 blocks)
- *         - Era 0 (Y1-Y3)   budget  = 2,000,000,000 HMX (~253.6783 HMX / 12s block)
- *         - Era 1 (Y4-Y6)   budget  = 1,000,000,000 HMX (~126.8392 HMX / 12s block)
- *         - ... halves by 1/2 every 3 years ...
- *         - Era 9 (Y28-Y30) budget  =     3,906,250 HMX (~0.4955   HMX / 12s block)
- *         - Dust across all 100 eras: 33 wei out of 4B HMX (fits safely in uint256, zero overflow).
+ *         - TOTAL_ERAS              = 100 periods (300 years = 788,400,000 blocks)
+ *         - Retention factor        = 0.97 (97% of previous period; -3% every 3 years)
+ *         - Geometric sum           = (1 - 0.97^100) / 0.03 ~= 31.7482497358
+ *         - Period 0 (Y1-Y3) budget = 125,991,197.413539 HMX (~15.980619 HMX / 12s block)
+ *         - Period 1 (Y4-Y6) budget = 122,211,461.491132 HMX (~15.501200 HMX / 12s block)
+ *         - Period 10 (Y31-Y33)     =  92,908,948.749125 HMX (~11.784494 HMX / 12s block)
+ *         - Period 99 (Y298-Y300)   =   6,176,492.178906 HMX (~ 0.783421 HMX / 12s block)
+ *         - Exact 100-period sum    = 4,000,000,000 HMX (period 99 absorbs <= 53 wei dust).
  *
  *         Future Scaling Guarantee (Validators & Miners Growth):
  *         - Emission caps depend strictly on elapsed time (NOT validator count or miner count).
@@ -53,9 +55,17 @@ contract HimexEmissionVault300Y {
 
     uint256 public constant BLOCK_TIME_SECONDS = 12;
     uint256 public constant YEARS_COUNT = 300;
-    uint256 public constant HALVING_YEARS = 3;
-    uint256 public constant TOTAL_ERAS = 100; // 300 / 3
-    uint256 public constant GEOMETRIC_DENOMINATOR = (uint256(1) << 100) - 1; // (2^100) - 1
+    uint256 public constant HALVING_YEARS = 3; // 3-year period duration
+    uint256 public constant TOTAL_ERAS = 100; // 300 / 3 (periods 0..99)
+    uint256 public constant DECAY_BPS = 300; // 3% reduction every 3-year period
+    uint256 public constant RETENTION_NUM = 97; // 97% retained (0.97)
+    uint256 public constant RETENTION_DEN = 100;
+    uint256 public constant RAY = 1e27;
+    uint256 public constant RATIO_RAY = 970_000_000_000_000_000_000_000_000; // 0.97 * 1e27
+    // floor((1 - 0.97^100) * 1e27)
+    uint256 public constant ONE_MINUS_R100_RAY = 952_447_492_074_594_238_838_720_350;
+    // floor(4_000_000_000e18 * 0.03 / (1 - 0.97^100))
+    uint256 public constant ERA0_BUDGET_WEI = 125_991_197_413_538_658_914_919_093;
 
     uint256 public constant LOCK_DURATION = 300 * 365 days; // 9,460,800,000 seconds
     uint256 public constant HALVING_INTERVAL = 3 * 365 days; // 94,608,000 seconds
@@ -178,27 +188,53 @@ contract HimexEmissionVault300Y {
         }
     }
 
-    /// @notice Total budget allocated to a given 3-year halving era (0..99) out of 4B HMX.
-    function eraBudget(uint256 era) public pure returns (uint256) {
-        if (era >= TOTAL_ERAS) return 0;
-        uint256 weight = uint256(1) << (TOTAL_ERAS - 1 - era); // 2^99 down to 1
-        return (MAX_POOL_ALLOCATION * weight) / GEOMETRIC_DENOMINATOR;
+    /// @notice Exact 0.97^exp in 1e27 (RAY) precision via exponentiation by squaring.
+    function _powRatioRay(uint256 exp) internal pure returns (uint256 result) {
+        result = RAY;
+        uint256 base = RATIO_RAY;
+        while (exp > 0) {
+            if (exp & 1 == 1) {
+                result = (result * base + RAY / 2) / RAY;
+            }
+            exp >>= 1;
+            if (exp > 0) {
+                base = (base * base + RAY / 2) / RAY;
+            }
+        }
     }
 
-    /// @notice Fixed pool reward per 12-second block in a given halving era (0..99).
+    /// @notice Cumulative budget unlocked across completed 3-year periods [0, era - 1].
+    function _completedBudgetForEra(uint256 era) internal pure returns (uint256) {
+        if (era == 0) return 0;
+        if (era >= TOTAL_ERAS) return MAX_POOL_ALLOCATION;
+        uint256 completedRay = RAY - _powRatioRay(era);
+        uint256 completedWei = (MAX_POOL_ALLOCATION * completedRay) / ONE_MINUS_R100_RAY;
+        return completedWei > MAX_POOL_ALLOCATION ? MAX_POOL_ALLOCATION : completedWei;
+    }
+
+    /// @notice Total budget allocated to a given 3-year period (0..99) out of 4B HMX (R(n) = R0 * 0.97^n).
+    function eraBudget(uint256 era) public pure returns (uint256) {
+        if (era >= TOTAL_ERAS) return 0;
+        if (era == TOTAL_ERAS - 1) {
+            return MAX_POOL_ALLOCATION - _completedBudgetForEra(TOTAL_ERAS - 1);
+        }
+        return (ERA0_BUDGET_WEI * _powRatioRay(era)) / RAY;
+    }
+
+    /// @notice Fixed pool reward per 12-second block in a given 3-year period (0..99).
     ///         Shared among all active validators or miners so supply stays fixed as the network grows.
     function eraBlockReward(uint256 era) public pure returns (uint256) {
         if (era >= TOTAL_ERAS) return 0;
         return eraBudget(era) / HALVING_INTERVAL_BLOCKS;
     }
 
-    /// @notice Fixed pool reward per day in a given halving era (0..99).
+    /// @notice Fixed pool reward per day in a given 3-year period (0..99).
     function eraDailyBudget(uint256 era) public pure returns (uint256) {
         if (era >= TOTAL_ERAS) return 0;
         return eraBudget(era) / (HALVING_YEARS * 365);
     }
 
-    /// @notice Exact cumulative unlocked cap for `elapsed` seconds under the 300-year 3-year-halving curve.
+    /// @notice Exact cumulative unlocked cap for `elapsed` seconds under the 300-year 3%-per-3Y-decay curve.
     function cumulativeCapForElapsed(uint256 elapsed) public pure returns (uint256) {
         if (elapsed == 0) return 0;
         if (elapsed >= LOCK_DURATION) return MAX_POOL_ALLOCATION;
@@ -207,10 +243,7 @@ contract HimexEmissionVault300Y {
         if (era >= TOTAL_ERAS) return MAX_POOL_ALLOCATION;
 
         uint256 intoEra = elapsed % HALVING_INTERVAL;
-        // Completed eras weight sum = (2^100) - 2^(100 - era) out of (2^100 - 1)
-        uint256 completedWeight = (uint256(1) << TOTAL_ERAS) - (uint256(1) << (TOTAL_ERAS - era));
-        uint256 completedWei = (MAX_POOL_ALLOCATION * completedWeight) / GEOMETRIC_DENOMINATOR;
-
+        uint256 completedWei = _completedBudgetForEra(era);
         uint256 currentEraWei = eraBudget(era);
         uint256 partialWei = (currentEraWei * intoEra) / HALVING_INTERVAL;
 

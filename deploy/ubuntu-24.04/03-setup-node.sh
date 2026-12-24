@@ -12,7 +12,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-APP_DIR="/opt/tataservice"
+APP_DIR="/opt/himex"
 DATA_DIR="/var/lib/tataservice"
 
 mkdir -p "${APP_DIR}" "${DATA_DIR}/geth" "${DATA_DIR}/lighthouse-bn" "${DATA_DIR}/lighthouse-vc" "${DATA_DIR}/jwt"

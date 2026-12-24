@@ -23,7 +23,13 @@ services:
       - --authrpc.vhosts=*
       - --authrpc.jwtsecret=/jwtsecret
       - --rpc.txfeecap=0
-    mem_limit: 512m
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8545"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
   lighthouse-bn:
     mem_limit: 420m

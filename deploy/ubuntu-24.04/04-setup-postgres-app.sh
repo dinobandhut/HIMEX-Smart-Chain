@@ -12,7 +12,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-APP_DIR="/opt/tataservice"
+APP_DIR="/opt/himex"
 ENV_FILE="${APP_DIR}/.env"
 
 if [[ ! -f "${ENV_FILE}" ]]; then

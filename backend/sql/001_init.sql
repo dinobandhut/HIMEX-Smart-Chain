@@ -148,3 +148,16 @@ INSERT INTO chain_gas_config (id, transfer_fee_usdt, hmx_price_usdt)
 VALUES (1, 0.250000, 0.01000000)
 ON CONFLICT (id) DO NOTHING;
 
+CREATE TABLE IF NOT EXISTS dashboard_links (
+  id BIGSERIAL PRIMARY KEY,
+  label VARCHAR(80) NOT NULL,
+  url TEXT NOT NULL,
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  category VARCHAR(32) NOT NULL DEFAULT 'official',
+  created_by VARCHAR(42) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_dashboard_links_created ON dashboard_links (created_at ASC, id ASC);
+
+

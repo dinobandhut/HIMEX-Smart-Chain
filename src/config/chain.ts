@@ -258,6 +258,9 @@ export const EMISSION_300Y_CONFIG = {
   years: 300,
   halvingYears: 3,
   totalEras: 100,
+  decayPercentPerPeriod: 3,
+  retentionFactor: 0.97,
+  geometricSum: '31.748249735819807961',
   blockTimeSeconds: 12,
   blocksPerYear: 2_628_000,
   halvingIntervalBlocks: 7_884_000,
@@ -265,8 +268,11 @@ export const EMISSION_300Y_CONFIG = {
   poolCapHmx: 4_000_000_000,
   totalLockedCapHmx: 8_000_000_000,
   treasuryReserveHmx: 2_000_000_000,
-  era0BlockRewardHmx: '253.678335870116692034',
-  era0BlockRewardWei: '253678335870116692034',
+  era0BudgetHmx: '125991197.413538658914919093',
+  era0BlockRewardHmx: '15.980618647074918685',
+  era0BlockRewardWei: '15980618647074918685',
+  era99BudgetHmx: '6176492.17890583393290628',
+  era99BlockRewardHmx: '0.7834211287298115',
 } as const;
 
 export const DEFAULT_EMISSION_VAULT_300Y_ADDRESS = '0x0000000000000000000000000000000000008101';

@@ -13,6 +13,14 @@ import { query } from '../db/pool';
 import { gethRpcCall, lighthouseGet, BeaconValidatorEntry } from '../rpc/gethClient';
 import { verifyAndStoreContract } from '../verifier/contractVerifier';
 import { getHmxMarketPrice } from '../services/marketPrice';
+import {
+  DASHBOARD_LINK_CATEGORIES,
+  buildDashboardLinkAddMessage,
+  buildDashboardLinkDeleteMessage,
+  ensureDashboardLinksTable,
+  isValidDashboardUrl,
+  listDashboardLinks,
+} from '../config/dashboardLinks';
 
 const AddressParam = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'Invalid EVM address');
 const HashParam = z.string().regex(/^0x[0-9a-fA-F]{64}$/, 'Invalid 32-byte hash');
@@ -761,6 +769,170 @@ export function createExplorerRouter(): Router {
       ownerAddress: ownerChecksum,
       ...snapshot,
     });
+  });
+
+  const dashboardLinksLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many dashboard URL updates; please wait a minute.' },
+  });
+  let lastDashboardLinkIssuedAt = 0;
+
+  const AddDashboardLinkSchema = z.object({
+    label: z.string().trim().min(1, 'Label is required').max(80, 'Label max 80 chars'),
+    url: z.string().trim().min(1, 'URL is required').max(500, 'URL max 500 chars'),
+    note: z.string().trim().max(200, 'Note max 200 chars').optional().default(''),
+    category: z.enum(DASHBOARD_LINK_CATEGORIES).optional().default('official'),
+    issuedAt: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
+  });
+
+  const DeleteDashboardLinkSchema = z.object({
+    issuedAt: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
+  });
+
+  router.get('/dashboard/links', async (_req: Request, res: Response) => {
+    try {
+      const links = await listDashboardLinks();
+      res.json({
+        ownerAddress: getAddress(env.OWNER_ADDRESS),
+        links,
+      });
+    } catch (err) {
+      console.error('[dashboard/links] GET error:', err);
+      res.status(500).json({ error: 'Unable to load dashboard URLs' });
+    }
+  });
+
+  router.post('/dashboard/links', dashboardLinksLimiter, async (req: Request, res: Response) => {
+    const parsed = AddDashboardLinkSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid dashboard URL payload', details: parsed.error.flatten() });
+      return;
+    }
+
+    const { label, url, note, category, issuedAt, signature } = parsed.data;
+    if (!isValidDashboardUrl(url)) {
+      res.status(400).json({ error: 'URL must start with https://, http://, or ipfs://' });
+      return;
+    }
+    if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
+      res.status(400).json({ error: 'Signature timestamp expired; please sign again.' });
+      return;
+    }
+    if (issuedAt <= lastDashboardLinkIssuedAt) {
+      res.status(409).json({ error: 'Replay detected: please sign a new request.' });
+      return;
+    }
+
+    const message = buildDashboardLinkAddMessage({
+      chainId: env.CHAIN_ID,
+      label,
+      url,
+      category,
+      issuedAt,
+    });
+
+    let recovered: string;
+    try {
+      recovered = verifyMessage(message, signature);
+    } catch {
+      res.status(400).json({ error: 'Failed to verify owner wallet signature' });
+      return;
+    }
+
+    if (recovered.toLowerCase() !== env.OWNER_ADDRESS.toLowerCase()) {
+      res.status(403).json({ error: 'Only the owner wallet can add dashboard URLs.' });
+      return;
+    }
+
+    lastDashboardLinkIssuedAt = issuedAt;
+    const ownerChecksum = getAddress(env.OWNER_ADDRESS);
+
+    await ensureDashboardLinksTable();
+    const inserted = await query<{
+      id: string;
+      label: string;
+      url: string;
+      note: string;
+      category: string;
+      created_by: string;
+      created_at: string;
+    }>(
+      `INSERT INTO dashboard_links (label, url, note, category, created_by)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id::text, label, url, note, category, created_by, created_at::text`,
+      [label, url, note ?? '', category, ownerChecksum]
+    );
+
+    const row = inserted.rows[0];
+    res.status(201).json({
+      link: {
+        id: row.id,
+        label: row.label,
+        url: row.url,
+        note: row.note,
+        category: row.category,
+        createdBy: row.created_by,
+        createdAt: row.created_at,
+      },
+    });
+  });
+
+  router.delete('/dashboard/links/:id', dashboardLinksLimiter, async (req: Request, res: Response) => {
+    const id = String(req.params.id ?? '').trim();
+    if (!/^\d+$/.test(id)) {
+      res.status(400).json({ error: 'Invalid link ID' });
+      return;
+    }
+
+    const parsed = DeleteDashboardLinkSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid signature payload' });
+      return;
+    }
+
+    const { issuedAt, signature } = parsed.data;
+    if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
+      res.status(400).json({ error: 'Signature timestamp expired; please sign again.' });
+      return;
+    }
+    if (issuedAt <= lastDashboardLinkIssuedAt) {
+      res.status(409).json({ error: 'Replay detected: please sign a new request.' });
+      return;
+    }
+
+    const message = buildDashboardLinkDeleteMessage({
+      chainId: env.CHAIN_ID,
+      id,
+      issuedAt,
+    });
+
+    let recovered: string;
+    try {
+      recovered = verifyMessage(message, signature);
+    } catch {
+      res.status(400).json({ error: 'Failed to verify owner wallet signature' });
+      return;
+    }
+
+    if (recovered.toLowerCase() !== env.OWNER_ADDRESS.toLowerCase()) {
+      res.status(403).json({ error: 'Only the owner wallet can remove dashboard URLs.' });
+      return;
+    }
+
+    lastDashboardLinkIssuedAt = issuedAt;
+    await ensureDashboardLinksTable();
+    const deleted = await query('DELETE FROM dashboard_links WHERE id = $1::bigint RETURNING id::text', [id]);
+    if ((deleted.rowCount ?? 0) === 0) {
+      res.status(404).json({ error: 'Dashboard URL not found' });
+      return;
+    }
+
+    res.json({ deleted: true, id });
   });
 
   router.get('/search', async (req: Request, res: Response) => {

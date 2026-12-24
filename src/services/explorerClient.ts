@@ -53,6 +53,18 @@ export interface GasFeeConfig {
   updatedAt?: string | null;
 }
 
+export type DashboardLinkCategory = 'official' | 'explorer' | 'social' | 'docs' | 'community' | 'other';
+
+export interface DashboardCustomLink {
+  id: string;
+  label: string;
+  url: string;
+  note: string;
+  category: DashboardLinkCategory;
+  createdBy: string;
+  createdAt: string;
+}
+
 export interface ExplorerBlock {
   number: string | number;
   hash: string;
@@ -942,6 +954,39 @@ export class TataExplorerClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+  }
+
+  async getDashboardLinks(): Promise<{ ownerAddress: string; links: DashboardCustomLink[] }> {
+    return fetchJson<{ ownerAddress: string; links: DashboardCustomLink[] }>(`${this.apiUrl}/dashboard/links`);
+  }
+
+  async addDashboardLink(payload: {
+    label: string;
+    url: string;
+    note?: string;
+    category: DashboardLinkCategory;
+    issuedAt: number;
+    signature: string;
+  }): Promise<{ link: DashboardCustomLink }> {
+    return fetchJson<{ link: DashboardCustomLink }>(`${this.apiUrl}/dashboard/links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteDashboardLink(
+    id: string,
+    payload: { issuedAt: number; signature: string }
+  ): Promise<{ deleted: boolean; id: string }> {
+    return fetchJson<{ deleted: boolean; id: string }>(
+      `${this.apiUrl}/dashboard/links/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    );
   }
 }
 
