@@ -36,6 +36,7 @@ import {
 } from '../services/explorerClient';
 import { formatGweiBalanceAsTata, shortHash } from './Formatters';
 import {
+  EMISSION_300Y_CONFIG,
   PUBLIC_VALIDATOR_REQUIRED_USDT,
   TATA_CHAIN_CONFIG,
   getSavedDelegationAddress,
@@ -1491,17 +1492,26 @@ export function ValidatorsView({
           </div>
         </div>
 
+        <div className="px-4 sm:px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <span>
+            Beacon Effective Balance: <span className="font-mono font-semibold text-slate-900">32.00 HMX / validator</span> (Lighthouse mainnet cap · {validators.length * 32} HMX total)
+          </span>
+          <span>
+            Genesis Validator Wallet (<span className="font-mono">{shortHash(TATA_CHAIN_CONFIG.ownerAddress, 6, 4)}</span>): <span className="font-mono font-semibold text-teal-800">{EMISSION_300Y_CONFIG.genesisValidatorAllocHmx.toLocaleString('en-US')} HMX</span>
+          </span>
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="py-3 px-3 sm:px-4 font-medium">Index</th>
-                <th className="py-3 px-3 sm:px-4 font-medium">BLS Pubkey</th>
-                <th className="py-3 px-3 sm:px-4 font-medium text-right">Effective Balance</th>
-                <th className="py-3 px-3 sm:px-4 font-medium text-right">Actual Balance</th>
-                <th className="py-3 px-3 sm:px-4 font-medium text-right">Slashed</th>
-                <th className="py-3 px-3 sm:px-4 font-medium text-right">Status</th>
-                <th className="py-3 px-3 sm:px-4 font-medium text-right sticky right-0 bg-slate-50">
+                <th className="py-3 px-3 sm:px-4 font-medium whitespace-nowrap">Index</th>
+                <th className="py-3 px-3 sm:px-4 font-medium whitespace-nowrap">BLS Pubkey</th>
+                <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">Effective Balance</th>
+                <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">Actual Balance</th>
+                <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">Slashed</th>
+                <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">Status</th>
+                <th className="py-3 px-3 sm:px-4 font-medium text-right sticky right-0 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] whitespace-nowrap">
                   Action
                 </th>
               </tr>
