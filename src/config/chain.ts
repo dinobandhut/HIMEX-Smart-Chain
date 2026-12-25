@@ -270,10 +270,13 @@ export const EMISSION_300Y_CONFIG = {
   communityPoolCapHmx: 3_000_000_000,
   validatorPoolCapHmx: 4_000_000_000,
   miningPoolCapHmx: 3_000_000_000,
-  // Legacy alias kept for vault contract compatibility (Validator 4B pool)
+  // Upgraded 3-Pool 10B Genesis Vault metadata (0x0000...8101)
   poolCapHmx: 4_000_000_000,
   totalLockedCapHmx: 10_000_000_000,
-  treasuryReserveHmx: 2_000_000_000,
+  treasuryReserveHmx: 0,
+  ownerBootstrapGasHmx: 100,
+  genesisBeaconStakeHmx: 128,
+  genesisVaultCodeHash: '0xd05ec4308fdc13dd18fe03b1d2065443d98527f9a9a6c1e135f7e19c9f7d7144',
   // Validator 4B pool exact emission values
   era0BudgetHmx: '400010624.841765695246904246',
   era0BlockRewardHmx: '50.737014820112340848',

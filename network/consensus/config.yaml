@@ -1,6 +1,6 @@
 # HIMEX Smart Chain — Lighthouse Consensus Layer Config
 # Compatible with unmodified sigp/lighthouse (PRESET_BASE: mainnet) + Go-Ethereum
-# Chain ID: 810161 | Native Coin: HMX | Cap Model: Option A (Fixed 1B Genesis Supply + Staking Reserve)
+# Chain ID: 810161 | Native Coin: HMX | Fixed Supply: 10B HMX (3B Community + 4B Validator + 3B Mining)
 
 PRESET_BASE: 'mainnet'
 CONFIG_NAME: 'tataservice'
@@ -11,7 +11,7 @@ TERMINAL_BLOCK_HASH: 0x000000000000000000000000000000000000000000000000000000000
 TERMINAL_BLOCK_HASH_ACTIVATION_EPOCH: 18446744073709551615
 
 MIN_GENESIS_ACTIVE_VALIDATOR_COUNT: 4
-MIN_GENESIS_TIME: 1731888000
+MIN_GENESIS_TIME: 1798186610
 GENESIS_FORK_VERSION: 0x10810161
 GENESIS_DELAY: 15
 

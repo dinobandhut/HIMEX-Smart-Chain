@@ -35,8 +35,11 @@ import {
 } from '../config/chain';
 import {
   HIMEX_EMISSION_VAULT_300Y_ABI,
-  HIMEX_EMISSION_VAULT_300Y_BYTECODE,
 } from '../contracts/himexEmissionVault300YArtifact';
+import {
+  HIMEX_EMISSION_VAULT_300Y_3POOL_ABI,
+  HIMEX_EMISSION_VAULT_300Y_3POOL_BYTECODE,
+} from '../contracts/himexEmissionVault300Y3PoolArtifact';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import { shortHash } from './Formatters';
 
@@ -57,6 +60,7 @@ interface PoolSnapshot {
 
 const POOL_VALIDATOR = 0;
 const POOL_MINING = 1;
+const POOL_COMMUNITY = 2;
 
 function formatHmx(wei: bigint, maxDecimals = 2): string {
   const num = Number(formatEther(wei));
@@ -138,14 +142,18 @@ export function EmissionVault300YCard({
     isAddress(delegationTargetAddr) ? delegationTargetAddr : DEFAULT_DELEGATION_ADDRESS
   );
   const [miningTargetInput, setMiningTargetInput] = useState<string>(DEFAULT_MINER_ADDRESS);
+  const [communityTargetInput, setCommunityTargetInput] = useState<string>('');
   const [fundValidatorAmount, setFundValidatorAmount] = useState<string>('4000000000');
   const [fundMiningAmount, setFundMiningAmount] = useState<string>('3000000000');
+  const [fundCommunityAmount, setFundCommunityAmount] = useState<string>('3000000000');
 
   const [simValidators, setSimValidators] = useState<string>(String(Math.max(4, activeValidatorCount || 4)));
   const [simMiners, setSimMiners] = useState<string>('100');
 
   const [validatorPool, setValidatorPool] = useState<PoolSnapshot | null>(null);
   const [miningPool, setMiningPool] = useState<PoolSnapshot | null>(null);
+  const [communityPool, setCommunityPool] = useState<PoolSnapshot | null>(null);
+  const [isThreePoolLive, setIsThreePoolLive] = useState<boolean>(false);
   const [vaultOwner, setVaultOwner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -170,16 +178,38 @@ export function EmissionVault300YCard({
         if (!code || code === '0x') {
           setValidatorPool(null);
           setMiningPool(null);
+          setCommunityPool(null);
+          setIsThreePoolLive(false);
           setVaultOwner(null);
           setMsg({ type: 'error', text: `No contract deployed at ${target} on this RPC.` });
           return;
         }
-        const vault = new Contract(target, HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, provider);
+        const vault = new Contract(target, HIMEX_EMISSION_VAULT_300Y_3POOL_ABI as InterfaceAbi, provider);
         const [ownerAddr, vRes, mRes] = await Promise.all([
           vault.owner(),
           vault.getPoolStatus(POOL_VALIDATOR),
           vault.getPoolStatus(POOL_MINING),
         ]);
+        let cRes: {
+          target: string;
+          fundedWei: bigint;
+          releasedWei: bigint;
+          vestedWei: bigint;
+          releasableWei: bigint;
+          remainingLockedWei: bigint;
+          remainingCapWei: bigint;
+          startTime: bigint;
+          unlockEndTime: bigint;
+          era: bigint;
+          currentEraBlockRewardWei: bigint;
+          nextHalvingTime: bigint;
+        } | null = null;
+        try {
+          cRes = await vault.getPoolStatus(POOL_COMMUNITY);
+          setIsThreePoolLive(true);
+        } catch {
+          setIsThreePoolLive(false);
+        }
         const parsePool = (r: {
           target: string;
           fundedWei: bigint;
@@ -210,6 +240,7 @@ export function EmissionVault300YCard({
         setVaultOwner(ownerAddr);
         setValidatorPool(parsePool(vRes));
         setMiningPool(parsePool(mRes));
+        setCommunityPool(cRes ? parsePool(cRes) : null);
         saveEmissionVault300YAddress(target);
       } catch (err: unknown) {
         const e = err as { shortMessage?: string; message?: string };
@@ -251,15 +282,17 @@ export function EmissionVault300YCard({
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
       const factory = new ContractFactory(
-        HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi,
-        HIMEX_EMISSION_VAULT_300Y_BYTECODE,
+        HIMEX_EMISSION_VAULT_300Y_3POOL_ABI as InterfaceAbi,
+        HIMEX_EMISSION_VAULT_300Y_3POOL_BYTECODE,
         signer
       );
-      setMsg({ type: 'info', text: 'Confirm HimexEmissionVault300Y deployment in your wallet...' });
+      setMsg({ type: 'info', text: 'Confirm hardened 3-Pool HimexEmissionVault300Y_3Pool deployment in your wallet...' });
+      const communityAddr = isAddress(communityTargetInput.trim()) ? communityTargetInput.trim() : ZeroAddress;
       const contract = await factory.deploy(
         TATA_CHAIN_CONFIG.ownerAddress,
         validatorTargetInput.trim(),
         miningTargetInput.trim(),
+        communityAddr,
         { gasPrice }
       );
       await contract.waitForDeployment();
@@ -268,7 +301,7 @@ export function EmissionVault300YCard({
       saveEmissionVault300YAddress(deployed);
       setMsg({
         type: 'success',
-        text: `300-Year (-10% / 3Y) Vault deployed at ${deployed}. Ready to lock up to 4B HMX per pool.`,
+        text: `3-Pool 300-Year (-10% / 3Y) Vault deployed at ${deployed}. Caps: 4B Validator, 3B Mining, 3B Community.`,
       });
       await loadVaultStatus(deployed);
       await onRefreshWallet();
@@ -280,13 +313,15 @@ export function EmissionVault300YCard({
     }
   };
 
-  const handleFundPool = async (pool: 0 | 1) => {
+  const handleFundPool = async (pool: 0 | 1 | 2) => {
     setMsg(null);
     if (!isAddress(vaultAddr.trim())) {
       setMsg({ type: 'error', text: 'Deploy or load a 300-Year Vault contract address first.' });
       return;
     }
-    const rawAmount = (pool === POOL_VALIDATOR ? fundValidatorAmount : fundMiningAmount).trim();
+    const rawAmount = (
+      pool === POOL_VALIDATOR ? fundValidatorAmount : pool === POOL_MINING ? fundMiningAmount : fundCommunityAmount
+    ).trim();
     let valueWei: bigint;
     try {
       valueWei = parseEther(rawAmount);
@@ -299,13 +334,21 @@ export function EmissionVault300YCard({
     try {
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
-      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
-      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (3B target)';
+      const abi = isThreePoolLive ? HIMEX_EMISSION_VAULT_300Y_3POOL_ABI : HIMEX_EMISSION_VAULT_300Y_ABI;
+      const vault = new Contract(vaultAddr.trim(), abi as InterfaceAbi, signer);
+      const poolLabel =
+        pool === POOL_VALIDATOR
+          ? 'Validator Pool (4B)'
+          : pool === POOL_MINING
+            ? 'Mining Pool (3B)'
+            : 'Community RPC & Explorer Pool (3B)';
       setMsg({ type: 'info', text: `Confirm locking ${rawAmount} HMX into ${poolLabel}...` });
       const tx =
         pool === POOL_VALIDATOR
           ? await vault.fundValidatorPool({ value: valueWei, gasPrice })
-          : await vault.fundMiningPool({ value: valueWei, gasPrice });
+          : pool === POOL_MINING
+            ? await vault.fundMiningPool({ value: valueWei, gasPrice })
+            : await vault.fundCommunityPool({ value: valueWei, gasPrice });
       await tx.wait();
       setMsg({
         type: 'success',
@@ -321,10 +364,12 @@ export function EmissionVault300YCard({
     }
   };
 
-  const handleBindInitialTarget = async (pool: 0 | 1) => {
+  const handleBindInitialTarget = async (pool: 0 | 1 | 2) => {
     setMsg(null);
     if (!isAddress(vaultAddr.trim())) return;
-    const rawTarget = (pool === POOL_VALIDATOR ? validatorTargetInput : miningTargetInput).trim();
+    const rawTarget = (
+      pool === POOL_VALIDATOR ? validatorTargetInput : pool === POOL_MINING ? miningTargetInput : communityTargetInput
+    ).trim();
     if (!isAddress(rawTarget)) {
       setMsg({ type: 'error', text: 'Enter a valid deployed contract address to bind.' });
       return;
@@ -333,8 +378,14 @@ export function EmissionVault300YCard({
     try {
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
-      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
-      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (3B target)';
+      const abi = isThreePoolLive ? HIMEX_EMISSION_VAULT_300Y_3POOL_ABI : HIMEX_EMISSION_VAULT_300Y_ABI;
+      const vault = new Contract(vaultAddr.trim(), abi as InterfaceAbi, signer);
+      const poolLabel =
+        pool === POOL_VALIDATOR
+          ? 'Validator Pool (4B)'
+          : pool === POOL_MINING
+            ? 'Mining Pool (3B)'
+            : 'Community RPC & Explorer Pool (3B)';
       setMsg({ type: 'info', text: `Confirm binding ${poolLabel} to ${shortHash(rawTarget, 8, 6)}...` });
       const tx = await vault.bindInitialTarget(pool, rawTarget, { gasPrice });
       await tx.wait();
@@ -358,13 +409,14 @@ export function EmissionVault300YCard({
     try {
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
-      const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
+      const abi = isThreePoolLive ? HIMEX_EMISSION_VAULT_300Y_3POOL_ABI : HIMEX_EMISSION_VAULT_300Y_ABI;
+      const vault = new Contract(vaultAddr.trim(), abi as InterfaceAbi, signer);
       setMsg({ type: 'info', text: 'Confirm releasing currently vested HMX to reward pools...' });
       const tx = await vault.releaseAll({ gasPrice });
       await tx.wait();
       setMsg({
         type: 'success',
-        text: `Released vested HMX to bound Validator & Mining contracts (tx: ${shortHash(tx.hash, 8, 6)}).`,
+        text: `Released vested HMX to bound reward contracts (tx: ${shortHash(tx.hash, 8, 6)}).`,
       });
       await loadVaultStatus(vaultAddr.trim());
       await onRefreshWallet();
@@ -395,24 +447,35 @@ export function EmissionVault300YCard({
 
   const renderPoolCard = (
     title: string,
-    poolId: 0 | 1,
+    poolId: 0 | 1 | 2,
     snapshot: PoolSnapshot | null,
     amountValue: string,
     setAmountValue: (v: string) => void
   ) => {
-    const capHmx = poolId === POOL_VALIDATOR
-      ? EMISSION_300Y_CONFIG.validatorPoolCapHmx
-      : EMISSION_300Y_CONFIG.miningPoolCapHmx;
+    const capHmx =
+      poolId === POOL_VALIDATOR
+        ? EMISSION_300Y_CONFIG.validatorPoolCapHmx
+        : poolId === POOL_MINING
+          ? EMISSION_300Y_CONFIG.miningPoolCapHmx
+          : EMISSION_300Y_CONFIG.communityPoolCapHmx;
     const pct = snapshot ? pctOfCap(snapshot.fundedWei, capHmx) : '0.00';
     const displayEra = snapshot ? Math.min(99, snapshot.era) : 0;
     const eraRow = computeEraRow(displayEra);
+    const targetInputValue =
+      poolId === POOL_VALIDATOR ? validatorTargetInput : poolId === POOL_MINING ? miningTargetInput : communityTargetInput;
+    const setTargetInputValue =
+      poolId === POOL_VALIDATOR
+        ? setValidatorTargetInput
+        : poolId === POOL_MINING
+          ? setMiningTargetInput
+          : setCommunityTargetInput;
     return (
       <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold text-slate-900">{title}</div>
             <div className="text-[11px] text-slate-500">
-              {poolId === POOL_VALIDATOR ? '4B Cap' : '3B Target (4B Live Vault)'} · Period #{displayEra} ({eraRow.yearsLabel}) ·{' '}
+              {poolId === POOL_VALIDATOR ? '4B Cap' : isThreePoolLive ? '3B Cap' : '3B Target (Legacy Vault)'} · Period #{displayEra} ({eraRow.yearsLabel}) ·{' '}
               <span className="font-mono font-medium text-slate-700">
                 {(poolId === POOL_VALIDATOR ? eraRow.blockRewardHmx : eraRow.blockRewardHmx * 0.75).toFixed(4)} HMX / 12s block
               </span>
@@ -452,16 +515,14 @@ export function EmissionVault300YCard({
               <div className="col-span-2 flex flex-wrap items-center gap-2 pt-1">
                 <input
                   type="text"
-                  value={poolId === POOL_VALIDATOR ? validatorTargetInput : miningTargetInput}
-                  onChange={(e) =>
-                    poolId === POOL_VALIDATOR
-                      ? setValidatorTargetInput(e.target.value)
-                      : setMiningTargetInput(e.target.value)
-                  }
+                  value={targetInputValue}
+                  onChange={(e) => setTargetInputValue(e.target.value)}
                   placeholder={
                     poolId === POOL_VALIDATOR
                       ? 'HimexValidatorDelegation 0x...'
-                      : 'HimexPoWMiner 0x...'
+                      : poolId === POOL_MINING
+                        ? 'HimexPoWMiner 0x...'
+                        : 'Community Reward Distributor 0x...'
                   }
                   className="flex-1 min-w-[180px] px-2.5 py-1.5 text-[11px] font-mono bg-white border border-slate-300 rounded"
                 />
@@ -519,7 +580,8 @@ export function EmissionVault300YCard({
     );
   };
 
-  const totalReleasable = (validatorPool?.releasableWei ?? 0n) + (miningPool?.releasableWei ?? 0n);
+  const totalReleasable =
+    (validatorPool?.releasableWei ?? 0n) + (miningPool?.releasableWei ?? 0n) + (communityPool?.releasableWei ?? 0n);
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
@@ -533,7 +595,7 @@ export function EmissionVault300YCard({
               300-Year Emission Vault (3B Community + 4B Validator + 3B Mining = 10B)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              3-Pool 300Y Target: 3B Community RPC &amp; Explorer + 4B Validator + 3B Mining = 10B HMX (100 periods of 3 years, −10%/3Y, 788.4M blocks @ 12s). Note: live deployed Genesis Vault <span className="font-mono">0x...8101</span> currently enforces 4B+4B on-chain until upgraded to <span className="font-mono">HimexEmissionVault300Y_3Pool.sol</span>.
+              Hardened 3-Pool Genesis Vault: 3B Community RPC &amp; Explorer + 4B Validator + 3B Mining = 10B HMX (100 periods of 3 years, −10%/3Y, 788.4M blocks @ 12s). {isThreePoolLive ? 'Live on-chain 3-Pool vault active.' : 'Upgraded in repo genesis.json — apply fresh VPS genesis reset to activate on-chain 3-Pool vault.'}
             </p>
           </div>
         </div>
@@ -692,26 +754,36 @@ export function EmissionVault300YCard({
 
       {/* Three Pool Cards (3B Community + 4B Validator + 3B Mining = 10B HMX) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="p-4 rounded-lg bg-teal-50/40 border border-teal-200 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold text-slate-900">Community RPC &amp; Explorer (3B HMX)</div>
-              <div className="text-[11px] text-slate-500">
-                3B Cap · Period #0 (Y1–Y3) ·{' '}
-                <span className="font-mono font-medium text-teal-800">
-                  {Number(EMISSION_300Y_CONFIG.pool3BEra0BlockRewardHmx).toFixed(4)} HMX / 12s block
-                </span>
+        {isThreePoolLive && communityPool ? (
+          renderPoolCard(
+            'Community RPC & Explorer (3B HMX)',
+            POOL_COMMUNITY,
+            communityPool,
+            fundCommunityAmount,
+            setFundCommunityAmount
+          )
+        ) : (
+          <div className="p-4 rounded-lg bg-teal-50/40 border border-teal-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-slate-900">Community RPC &amp; Explorer (3B HMX)</div>
+                <div className="text-[11px] text-slate-500">
+                  3B Cap · Period #0 (Y1–Y3) ·{' '}
+                  <span className="font-mono font-medium text-teal-800">
+                    {Number(EMISSION_300Y_CONFIG.pool3BEra0BlockRewardHmx).toFixed(4)} HMX / 12s block
+                  </span>
+                </div>
               </div>
+              <span className="text-[11px] font-mono font-semibold text-teal-800">30%</span>
             </div>
-            <span className="text-[11px] font-mono font-semibold text-teal-800">30%</span>
+            <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div className="h-full bg-teal-700" style={{ width: '30%' }} />
+            </div>
+            <div className="text-[11px] text-slate-600 leading-relaxed">
+              Reserved strictly for external operators (Public RPC, Explorer, Full Node, Backup &amp; Archive Node — NOT owner server). Enforced on-chain in the upgraded <span className="font-mono">HimexEmissionVault300Y_3Pool.sol</span> genesis vault.
+            </div>
           </div>
-          <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-            <div className="h-full bg-teal-700" style={{ width: '30%' }} />
-          </div>
-          <div className="text-[11px] text-slate-600 leading-relaxed">
-            Reserved strictly for external operators (Public RPC, Explorer, Full Node, Backup &amp; Archive Node — NOT owner server). Tracked in <span className="font-medium text-slate-900">Community Infrastructure</span> and enforced on-chain in <span className="font-mono">HimexEmissionVault300Y_3Pool.sol</span>.
-          </div>
-        </div>
+        )}
         {renderPoolCard(
           'PoS Validator Pool (4B HMX)',
           POOL_VALIDATOR,

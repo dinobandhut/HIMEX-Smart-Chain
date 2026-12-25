@@ -227,13 +227,13 @@ export function BlockchainDashboardView({
       {
         key: 'vault300y',
         label: 'Genesis 300Y Emission Vault',
-        role: '300Y Vault (target 3B Community + 4B Validator + 3B Mining; live 0x...8101 holds 4B + 4B)',
+        role: 'Hardened 3-Pool Vault (3B Community + 4B Validator + 3B Mining = 10B HMX)',
         address: getSavedEmissionVault300YAddress(),
       },
       {
         key: 'owner',
-        label: 'Owner / Treasury Reserve',
-        role: 'Protocol governance & Community 3B transition reserve (current live chain)',
+        label: 'Owner Governance',
+        role: 'Contract binding & timelocked admin only (100 HMX Day-0 deploy gas, zero dump reserve)',
         address: TATA_CHAIN_CONFIG.ownerAddress,
       },
       {
@@ -836,7 +836,7 @@ export function BlockchainDashboardView({
               })}
             </div>
             <div className="text-[11px] text-slate-600 font-mono">
-              Target 3-Pool Split: 3B Community RPC &amp; Explorer + 4B Validator + 3B Mining = 10B HMX (no extra reserve). Note: live deployed Genesis Vault 0x...8101 holds 4B + 4B (Owner: {OWNER_GENESIS_RESERVE_HMX.toLocaleString('en-US')} HMX, Genesis stake: {GENESIS_BEACON_STAKE_HMX} HMX) until upgraded. Tx Req/Block: Day 0 = 1, Day 10 = 2, Year 1 = 37, Year 300 = {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')}.
+              Exact 3-Pool Genesis Split: 3B Community RPC &amp; Explorer + 3B Mining + 4B Validator (3,999,999,772 vault + 128 Beacon stake + 100 Day-0 deploy gas) = 10,000,000,000 HMX (zero extra minting / dump reserve). Tx Req/Block: Day 0 = 1, Day 10 = 2, Year 1 = 37, Year 300 = {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')}.
             </div>
           </div>
         </div>

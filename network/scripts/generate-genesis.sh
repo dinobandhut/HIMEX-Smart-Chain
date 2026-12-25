@@ -2,8 +2,12 @@
 set -euo pipefail
 
 # =============================================================================
-# HIMEX Smart Chain — Deterministic Execution & Consensus Genesis Builder
-# Ensures Execution alloc + Beacon genesis validator stake == 10,000,000,000 HMX
+# HIMEX Smart Chain — Deterministic 3-Pool 10B Execution & Consensus Genesis Builder
+# Exact Fixed Supply: 10,000,000,000 HMX (zero minting outside cap, zero 2B dump reserve)
+#   - Pool 0: Validator              = 4,000,000,000 HMX
+#             (Vault locked + 128 HMX Beacon stake + <=100 HMX Day-0 deploy gas)
+#   - Pool 1: Mining                 = 3,000,000,000 HMX (Vault locked, 300Y decay)
+#   - Pool 2: Community RPC/Explorer = 3,000,000,000 HMX (Vault locked, 300Y decay)
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,10 +28,20 @@ JWT_FILE="${DATA_DIR}/jwt/jwtsecret"
 
 export GENESIS_VALIDATOR_COUNT="${GENESIS_VALIDATOR_COUNT:-4}"
 export VALIDATOR_STAKE_TATA="${VALIDATOR_STAKE_TATA:-32}"
+export OWNER_BOOTSTRAP_GAS_HMX="${OWNER_BOOTSTRAP_GAS_HMX:-100}"
 export GENESIS_TIMESTAMP="${GENESIS_TIMESTAMP:-$(date +%s)}"
 
 export HIMEX_OWNER_ADDRESS="${HIMEX_OWNER_ADDRESS:-0x3f48248ffe235a5205d1d781fb6c852c71fc1556}"
 export HIMEX_GENESIS_VAULT_ADDR="${HIMEX_GENESIS_VAULT_ADDR:-0x0000000000000000000000000000000000008101}"
+
+if [[ ! "${HIMEX_OWNER_ADDRESS}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+  echo "ERROR: Invalid HIMEX_OWNER_ADDRESS: ${HIMEX_OWNER_ADDRESS}" >&2
+  exit 1
+fi
+if [[ ! "${HIMEX_GENESIS_VAULT_ADDR}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+  echo "ERROR: Invalid HIMEX_GENESIS_VAULT_ADDR: ${HIMEX_GENESIS_VAULT_ADDR}" >&2
+  exit 1
+fi
 
 mkdir -p "${DATA_DIR}/jwt" "${DATA_DIR}/geth" "${DATA_DIR}/lighthouse-bn" "${DATA_DIR}/lighthouse-vc"
 chmod 700 "${DATA_DIR}/jwt"
@@ -42,12 +56,12 @@ chmod 600 "${JWT_FILE}"
 MNEMONIC_YAML="${DATA_DIR}/validator_keys/.genesis_mnemonic.yaml"
 if [[ -f "${CONSENSUS_DIR}/genesis.ssz" && ! -f "${MNEMONIC_YAML}" && "${FORCE_REGENERATE:-0}" != "1" ]]; then
   echo "Genesis already exists (${CONSENSUS_DIR}/genesis.ssz). Preserving existing genesis.json & config.yaml."
-  echo "Validating mathematical supply invariant..."
+  echo "Validating mathematical supply & security invariants..."
   node "${SCRIPT_DIR}/verify-genesis-supply.mjs"
   exit 0
 fi
 
-echo "Updating ${EXEC_DIR}/genesis.json with 4B Validator + 4B Mining locked in Genesis Vault + 2B Reserve..."
+echo "Building ${EXEC_DIR}/genesis.json with hardened 3-Pool 10B Genesis Vault..."
 node --input-type=module -e '
 import fs from "node:fs";
 import path from "node:path";
@@ -59,17 +73,27 @@ const genesis = JSON.parse(fs.readFileSync(genesisPath, "utf8"));
 
 const WEI = 10n ** 18n;
 const TOTAL_SUPPLY = 10_000_000_000n * WEI;
-const VALIDATOR_POOL = 4_000_000_000n * WEI;
-const MINING_POOL = 4_000_000_000n * WEI;
-const VAULT_TOTAL = VALIDATOR_POOL + MINING_POOL;
+const VALIDATOR_CAP = 4_000_000_000n * WEI;
+const MINING_POOL = 3_000_000_000n * WEI;
+const COMMUNITY_POOL = 3_000_000_000n * WEI;
 
 const valCount = BigInt(process.env.GENESIS_VALIDATOR_COUNT || "4");
 const valStake = BigInt(process.env.VALIDATOR_STAKE_TATA || "32");
 const beaconStake = valCount * valStake * WEI;
-const ownerReserve = TOTAL_SUPPLY - VAULT_TOTAL - beaconStake;
 
-if (ownerReserve < 0n) {
-  throw new Error("Genesis validator stake exceeds 2B treasury/reserve allocation");
+const bootstrapGasHmx = BigInt(process.env.OWNER_BOOTSTRAP_GAS_HMX || "100");
+if (bootstrapGasHmx < 0n || bootstrapGasHmx > 10_000n) {
+  throw new Error("OWNER_BOOTSTRAP_GAS_HMX must be between 0 and 10,000 HMX for safety");
+}
+const ownerBootstrapWei = bootstrapGasHmx * WEI;
+
+const validatorVaultLocked = VALIDATOR_CAP - beaconStake - ownerBootstrapWei;
+if (validatorVaultLocked <= 0n) {
+  throw new Error("Beacon stake + bootstrap gas exceeds Validator pool cap");
+}
+const vaultTotal = validatorVaultLocked + MINING_POOL + COMMUNITY_POOL;
+if (vaultTotal + beaconStake + ownerBootstrapWei !== TOTAL_SUPPLY) {
+  throw new Error("Exact 10B supply invariant failed");
 }
 
 const ts = BigInt(process.env.GENESIS_TIMESTAMP || Math.floor(Date.now() / 1000));
@@ -78,54 +102,62 @@ genesis.timestamp = "0x" + ts.toString(16);
 const vaultAddr = (process.env.HIMEX_GENESIS_VAULT_ADDR || "0x0000000000000000000000000000000000008101").toLowerCase();
 const ownerAddr = (process.env.HIMEX_OWNER_ADDRESS || "0x3f48248ffe235a5205d1d781fb6c852c71fc1556").toLowerCase();
 
-// Load verified HimexEmissionVault300Y deployed bytecode from existing genesis or artifact file
-let vaultBytecode = genesis.alloc?.[vaultAddr]?.code || "";
-if (!vaultBytecode) {
-  const artifactPath = path.join(rootDir, "src/contracts/himexEmissionVault300YArtifact.ts");
-  const artifactSrc = fs.readFileSync(artifactPath, "utf8");
-  const match = artifactSrc.match(/HIMEX_EMISSION_VAULT_300Y_DEPLOYED_BYTECODE\s*=\s*"(0x[0-9a-fA-F]+)"/);
-  if (!match) {
-    throw new Error("Could not find HIMEX_EMISSION_VAULT_300Y_DEPLOYED_BYTECODE");
-  }
-  vaultBytecode = match[1];
+// Always load the verified hardened 3-Pool deployed bytecode from artifact (never reuse stale bytecode)
+const artifactPath = path.join(rootDir, "src/contracts/himexEmissionVault300Y3PoolArtifact.ts");
+const artifactSrc = fs.readFileSync(artifactPath, "utf8");
+const match = artifactSrc.match(/HIMEX_EMISSION_VAULT_300Y_3POOL_DEPLOYED_BYTECODE\s*=\s*"(0x[0-9a-fA-F]+)"/);
+if (!match) {
+  throw new Error("Could not find HIMEX_EMISSION_VAULT_300Y_3POOL_DEPLOYED_BYTECODE");
 }
+const vaultBytecode = match[1];
 
 const coder = AbiCoder.defaultAbiCoder();
 const pad32Hex = (n) => "0x" + n.toString(16).padStart(64, "0");
 const addr32Hex = (a) => "0x" + a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 const slotAdd = (baseHex, offset) => pad32Hex(BigInt(baseHex) + BigInt(offset));
 
-// Verified solc storage layout: slot 0 = owner, slot 3 = _pools mapping (PoolState: target=0, fundedWei=1, releasedWei=2, startTime=3)
+// Verified solc 0.8.38 storageLayout for HimexEmissionVault300Y_3Pool:
+// slot 0 = owner, slot 1 = pendingOwner, slot 2 = _locked, slot 3 = _pools mapping
+// PoolState offsets: +0 target, +1 fundedWei, +2 releasedWei, +3 startTime, +4 pendingTarget, +5 pendingTargetEta
 const valBase = keccak256(coder.encode(["uint256", "uint256"], [0n, 3n]));
 const minBase = keccak256(coder.encode(["uint256", "uint256"], [1n, 3n]));
+const comBase = keccak256(coder.encode(["uint256", "uint256"], [2n, 3n]));
 
 const storage = {
   [pad32Hex(0n)]: addr32Hex(ownerAddr),
-  [slotAdd(valBase, 1)]: pad32Hex(VALIDATOR_POOL),
+  [slotAdd(valBase, 1)]: pad32Hex(validatorVaultLocked),
   [slotAdd(valBase, 3)]: pad32Hex(ts),
   [slotAdd(minBase, 1)]: pad32Hex(MINING_POOL),
   [slotAdd(minBase, 3)]: pad32Hex(ts),
+  [slotAdd(comBase, 1)]: pad32Hex(COMMUNITY_POOL),
+  [slotAdd(comBase, 3)]: pad32Hex(ts),
 };
 
 const eip4788Addr = "0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02";
 const eip4788 = genesis.alloc[eip4788Addr];
+if (!eip4788?.code || !eip4788.code.startsWith("0x3373")) {
+  throw new Error("Missing EIP-4788 beacon roots contract in genesis.json");
+}
+
 genesis.alloc = {
   [eip4788Addr]: eip4788,
   [vaultAddr]: {
-    balance: "0x" + VAULT_TOTAL.toString(16),
+    balance: "0x" + vaultTotal.toString(16),
     code: vaultBytecode,
     storage,
   },
-  [ownerAddr]: {
-    balance: "0x" + ownerReserve.toString(16),
-  },
 };
+if (ownerBootstrapWei > 0n) {
+  genesis.alloc[ownerAddr] = {
+    balance: "0x" + ownerBootstrapWei.toString(16),
+  };
+}
 
 fs.writeFileSync(genesisPath, JSON.stringify(genesis, null, 2) + "\n");
 console.log(
-  "Updated genesis.json timestamp=" + genesis.timestamp +
-  " vault=" + vaultAddr + " (4B Validator + 4B Mining)" +
-  " owner=" + ownerAddr + " (" + (ownerReserve / WEI).toString() + " HMX)" +
+  "Upgraded genesis.json timestamp=" + genesis.timestamp +
+  " vault=" + vaultAddr + " (3B Community + 3B Mining + " + (validatorVaultLocked / WEI).toString() + " HMX Validator)" +
+  " ownerGas=" + (ownerBootstrapWei / WEI).toString() + " HMX" +
   " beaconStake=" + (beaconStake / WEI).toString() + " HMX"
 );
 ' "${EXEC_DIR}/genesis.json" "${ROOT_DIR}"
@@ -134,10 +166,9 @@ sed -i.bak -E "s/^MIN_GENESIS_TIME:.*/MIN_GENESIS_TIME: ${GENESIS_TIMESTAMP}/" "
 sed -i.bak -E "s/^MIN_GENESIS_ACTIVE_VALIDATOR_COUNT:.*/MIN_GENESIS_ACTIVE_VALIDATOR_COUNT: ${GENESIS_VALIDATOR_COUNT}/" "${CONSENSUS_DIR}/config.yaml"
 rm -f "${CONSENSUS_DIR}/config.yaml.bak"
 
-echo "Validating mathematical supply invariant..."
+echo "Validating mathematical supply, bytecode & storage security invariants..."
 node "${SCRIPT_DIR}/verify-genesis-supply.mjs"
 
-MNEMONIC_YAML="${DATA_DIR}/validator_keys/.genesis_mnemonic.yaml"
 if [[ -f "${MNEMONIC_YAML}" ]] && command -v docker >/dev/null 2>&1; then
   echo "Generating Lighthouse genesis.ssz using ${GENESIS_GEN_IMAGE}..."
   docker run --rm \
@@ -174,13 +205,12 @@ if [[ -f "${MNEMONIC_YAML}" ]] && command -v docker >/dev/null 2>&1; then
           --state-output /consensus/genesis.ssz
       else
         echo "ERROR: No consensus genesis generator binary found in container" >&2
-        ls -la /usr/local/bin /usr/bin >&2
         exit 1
       fi
     '
 
   rm -f "${MNEMONIC_YAML}"
-  echo "Generated ${CONSENSUS_DIR}/genesis.ssz and removed ephemeral mnemonic yaml."
+  echo "Generated ${CONSENSUS_DIR}/genesis.ssz and wiped ephemeral mnemonic yaml."
 else
   echo "NOTICE: ${MNEMONIC_YAML} not found (or Docker unavailable)."
   echo "Run ./network/scripts/generate-validator-keys.sh first, then re-run generate-genesis.sh."
