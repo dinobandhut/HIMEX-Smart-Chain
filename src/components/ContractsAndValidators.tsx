@@ -1497,7 +1497,7 @@ export function ValidatorsView({
             Beacon Effective Balance: <span className="font-mono font-semibold text-slate-900">32.00 HMX / validator</span> (Lighthouse mainnet cap · {validators.length * 32} HMX total)
           </span>
           <span>
-            Genesis Validator Wallet (<span className="font-mono">{shortHash(TATA_CHAIN_CONFIG.ownerAddress, 6, 4)}</span>): <span className="font-mono font-semibold text-teal-800">{EMISSION_300Y_CONFIG.genesisValidatorAllocHmx.toLocaleString('en-US')} HMX</span>
+            Validator Pool Vault (<span className="font-mono">0x0000...8101</span>): <span className="font-mono font-semibold text-teal-800">3,999,999,872 HMX</span> · Owner Premine: <span className="font-mono font-semibold text-slate-900">0 HMX</span>
           </span>
         </div>
 

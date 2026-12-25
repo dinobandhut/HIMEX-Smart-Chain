@@ -22,7 +22,7 @@ const EXPECTED_CHAIN_ID = 810161;
 const EIP4788_ADDR = '0x000f3df6d732807ef1319fb7b8bb8522d0beac02';
 const VAULT_ADDR = (process.env.HIMEX_GENESIS_VAULT_ADDR || '0x0000000000000000000000000000000000008101').toLowerCase();
 const OWNER_ADDR = (process.env.HIMEX_OWNER_ADDRESS || '0x3f48248ffe235a5205d1d781fb6c852c71fc1556').toLowerCase();
-const GENESIS_VAL_ADDR = (process.env.HIMEX_GENESIS_VALIDATOR_ADDR || OWNER_ADDR).toLowerCase();
+const GENESIS_VAL_ADDR = (process.env.HIMEX_GENESIS_VALIDATOR_ADDR || '').toLowerCase();
 
 const genesis = JSON.parse(fs.readFileSync(genesisPath, 'utf8'));
 const configYaml = fs.readFileSync(configPath, 'utf8');
@@ -60,7 +60,7 @@ for (const [address, entry] of Object.entries(genesis.alloc || {})) {
     throw new Error(`Invalid address in genesis alloc: ${address}`);
   }
   const lower = address.toLowerCase();
-  if (lower !== EIP4788_ADDR && lower !== VAULT_ADDR && lower !== GENESIS_VAL_ADDR) {
+  if (lower !== EIP4788_ADDR && lower !== VAULT_ADDR && (!GENESIS_VAL_ADDR || lower !== GENESIS_VAL_ADDR)) {
     throw new Error(`Unauthorized extra genesis alloc address detected: ${address}`);
   }
   const bal = BigInt(entry.balance || '0x0');
@@ -86,8 +86,12 @@ if (combinedSupplyWei !== EXPECTED_TOTAL_WEI) {
   );
 }
 
-// 6. Verify Genesis Validator Execution Allocation Cap (strictly <= 10M HMX, deducted from 4B Validator Pool)
-const genesisValEntry = allocMap.get(GENESIS_VAL_ADDR);
+// 6. Verify Zero Owner Wallet Premine & Hard Cap on optional separate Genesis Validator alloc
+const ownerEntry = allocMap.get(OWNER_ADDR);
+if (ownerEntry && BigInt(ownerEntry.balance || '0x0') > 0n) {
+  throw new Error('Owner wallet must have 0 HMX at genesis — coins are locked strictly inside the Validator Pool');
+}
+const genesisValEntry = GENESIS_VAL_ADDR ? allocMap.get(GENESIS_VAL_ADDR) : null;
 const genesisValBalanceWei = genesisValEntry ? BigInt(genesisValEntry.balance || '0x0') : 0n;
 if (genesisValBalanceWei > MAX_GENESIS_VALIDATOR_EXEC_WEI) {
   throw new Error(
@@ -169,7 +173,8 @@ console.log(
       validatorVaultHMX: (valFunded / WEI_PER_HMX).toString(),
       miningPoolHMX: (minFunded / WEI_PER_HMX).toString(),
       communityPoolHMX: (comFunded / WEI_PER_HMX).toString(),
-      genesisValidatorAddress: GENESIS_VAL_ADDR,
+      ownerGenesisBalanceHMX: '0',
+      genesisValidatorAddress: GENESIS_VAL_ADDR || null,
       genesisValidatorAllocHMX: (genesisValBalanceWei / WEI_PER_HMX).toString(),
       executionAllocHMX: (executionAllocWei / WEI_PER_HMX).toString(),
       beaconGenesisValidators: valCount.toString(),
@@ -181,7 +186,7 @@ console.log(
         strictAllocAllowlist: 'PASS',
         exactBytecodeMatch: 'PASS',
         storageLayoutVerified: 'PASS',
-        genesisValidatorCap10M: 'PASS',
+        zeroOwnerWalletPremine: 'PASS',
         zeroInitialReleased: 'PASS',
         cancunEip4788Ready: 'PASS',
       },

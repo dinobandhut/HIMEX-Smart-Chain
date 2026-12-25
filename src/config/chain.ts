@@ -274,8 +274,8 @@ export const EMISSION_300Y_CONFIG = {
   poolCapHmx: 4_000_000_000,
   totalLockedCapHmx: 10_000_000_000,
   treasuryReserveHmx: 0,
-  ownerBootstrapGasHmx: 10_000_000,
-  genesisValidatorAllocHmx: 10_000_000,
+  ownerBootstrapGasHmx: 0,
+  genesisValidatorAllocHmx: 0,
   genesisBeaconStakeHmx: 128,
   genesisVaultCodeHash: '0xd05ec4308fdc13dd18fe03b1d2065443d98527f9a9a6c1e135f7e19c9f7d7144',
   // Validator 4B pool exact emission values

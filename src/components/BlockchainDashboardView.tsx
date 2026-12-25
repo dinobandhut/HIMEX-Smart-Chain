@@ -232,8 +232,8 @@ export function BlockchainDashboardView({
       },
       {
         key: 'owner',
-        label: 'Genesis Validator / Owner',
-        role: '10,000,000 HMX genesis validator allocation (from 4B Validator pool) & timelocked admin',
+        label: 'Owner Governance',
+        role: '0 HMX genesis premine — contract binding & timelocked admin only',
         address: TATA_CHAIN_CONFIG.ownerAddress,
       },
       {
@@ -836,7 +836,7 @@ export function BlockchainDashboardView({
               })}
             </div>
             <div className="text-[11px] text-slate-600 font-mono">
-              Exact 3-Pool Genesis Split: 3B Community RPC &amp; Explorer + 3B Mining + 4B Validator (3,989,999,872 vault + 128 Beacon stake + 10,000,000 Genesis Validator) = 10,000,000,000 HMX (zero extra minting). Tx Req/Block: Day 0 = 1, Day 10 = 2, Year 1 = 37, Year 300 = {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')}.
+              Exact 3-Pool Genesis Split: 3B Community RPC &amp; Explorer + 3B Mining + 4B Validator (3,999,999,872 vault + 128 Beacon stake) = 10,000,000,000 HMX (0 HMX owner premine). Tx Req/Block: Day 0 = 1, Day 10 = 2, Year 1 = 37, Year 300 = {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')}.
             </div>
           </div>
         </div>
