@@ -923,7 +923,7 @@ export function CommunityInfrastructureView({
             </div>
 
             <div className="text-xs text-slate-500 pt-2 border-t border-slate-100">
-              Genesis Vault <span className="font-mono text-slate-700">0x0000...8101</span> is upgraded in <span className="font-mono text-slate-700">network/execution/genesis.json</span> to lock the exact 3-Pool split (3B Community + 3B Mining + 3,999,999,772 HMX Validator + 128 HMX Beacon stake + 100 HMX Day-0 deploy gas = 10,000,000,000 HMX). Run the VPS fresh-genesis commands to activate it on the live node.
+              Genesis Vault <span className="font-mono text-slate-700">0x0000...8101</span> is upgraded in <span className="font-mono text-slate-700">network/execution/genesis.json</span> to lock the exact 3-Pool split (3B Community + 3B Mining + 3,989,999,872 HMX Validator + 128 HMX Beacon stake + 10,000,000 HMX Genesis Validator = 10,000,000,000 HMX). Run the VPS fresh-genesis commands to activate it on the live node.
             </div>
           </section>
 

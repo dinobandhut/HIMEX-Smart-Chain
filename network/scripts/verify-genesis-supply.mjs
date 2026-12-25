@@ -16,12 +16,13 @@ const EXPECTED_TOTAL_WEI = EXPECTED_TOTAL_HMX * WEI_PER_HMX;
 const EXPECTED_VALIDATOR_CAP_WEI = 4_000_000_000n * WEI_PER_HMX;
 const EXPECTED_MINING_WEI = 3_000_000_000n * WEI_PER_HMX;
 const EXPECTED_COMMUNITY_WEI = 3_000_000_000n * WEI_PER_HMX;
-const MAX_OWNER_BOOTSTRAP_WEI = 10_000n * WEI_PER_HMX;
+const MAX_GENESIS_VALIDATOR_EXEC_WEI = 10_000_000n * WEI_PER_HMX;
 const EXPECTED_CHAIN_ID = 810161;
 
 const EIP4788_ADDR = '0x000f3df6d732807ef1319fb7b8bb8522d0beac02';
 const VAULT_ADDR = (process.env.HIMEX_GENESIS_VAULT_ADDR || '0x0000000000000000000000000000000000008101').toLowerCase();
 const OWNER_ADDR = (process.env.HIMEX_OWNER_ADDRESS || '0x3f48248ffe235a5205d1d781fb6c852c71fc1556').toLowerCase();
+const GENESIS_VAL_ADDR = (process.env.HIMEX_GENESIS_VALIDATOR_ADDR || OWNER_ADDR).toLowerCase();
 
 const genesis = JSON.parse(fs.readFileSync(genesisPath, 'utf8'));
 const configYaml = fs.readFileSync(configPath, 'utf8');
@@ -59,7 +60,7 @@ for (const [address, entry] of Object.entries(genesis.alloc || {})) {
     throw new Error(`Invalid address in genesis alloc: ${address}`);
   }
   const lower = address.toLowerCase();
-  if (lower !== EIP4788_ADDR && lower !== VAULT_ADDR && lower !== OWNER_ADDR) {
+  if (lower !== EIP4788_ADDR && lower !== VAULT_ADDR && lower !== GENESIS_VAL_ADDR) {
     throw new Error(`Unauthorized extra genesis alloc address detected: ${address}`);
   }
   const bal = BigInt(entry.balance || '0x0');
@@ -85,12 +86,12 @@ if (combinedSupplyWei !== EXPECTED_TOTAL_WEI) {
   );
 }
 
-// 6. Verify Owner Bootstrap Gas Cap (prevents hidden dump reserve)
-const ownerEntry = allocMap.get(OWNER_ADDR);
-const ownerBalanceWei = ownerEntry ? BigInt(ownerEntry.balance || '0x0') : 0n;
-if (ownerBalanceWei > MAX_OWNER_BOOTSTRAP_WEI) {
+// 6. Verify Genesis Validator Execution Allocation Cap (strictly <= 10M HMX, deducted from 4B Validator Pool)
+const genesisValEntry = allocMap.get(GENESIS_VAL_ADDR);
+const genesisValBalanceWei = genesisValEntry ? BigInt(genesisValEntry.balance || '0x0') : 0n;
+if (genesisValBalanceWei > MAX_GENESIS_VALIDATOR_EXEC_WEI) {
   throw new Error(
-    `Owner genesis balance (${ownerBalanceWei / WEI_PER_HMX} HMX) exceeds safe Day-0 gas cap (${MAX_OWNER_BOOTSTRAP_WEI / WEI_PER_HMX} HMX)`
+    `Genesis validator balance (${genesisValBalanceWei / WEI_PER_HMX} HMX) exceeds hard cap (${MAX_GENESIS_VALIDATOR_EXEC_WEI / WEI_PER_HMX} HMX)`
   );
 }
 
@@ -126,8 +127,8 @@ const valFunded = readSlot(slotAdd(valBase, 1));
 const minFunded = readSlot(slotAdd(minBase, 1));
 const comFunded = readSlot(slotAdd(comBase, 1));
 
-if (valFunded + beaconStakeWei + ownerBalanceWei !== EXPECTED_VALIDATOR_CAP_WEI) {
-  throw new Error(`Validator 4B invariant failed: vault(${valFunded}) + beacon(${beaconStakeWei}) + gas(${ownerBalanceWei}) != 4B`);
+if (valFunded + beaconStakeWei + genesisValBalanceWei !== EXPECTED_VALIDATOR_CAP_WEI) {
+  throw new Error(`Validator 4B invariant failed: vault(${valFunded}) + beacon(${beaconStakeWei}) + genesisVal(${genesisValBalanceWei}) != 4B`);
 }
 if (minFunded !== EXPECTED_MINING_WEI) {
   throw new Error(`Mining pool mismatch: expected 3B wei, got ${minFunded}`);
@@ -168,18 +169,19 @@ console.log(
       validatorVaultHMX: (valFunded / WEI_PER_HMX).toString(),
       miningPoolHMX: (minFunded / WEI_PER_HMX).toString(),
       communityPoolHMX: (comFunded / WEI_PER_HMX).toString(),
-      ownerBootstrapGasHMX: (ownerBalanceWei / WEI_PER_HMX).toString(),
+      genesisValidatorAddress: GENESIS_VAL_ADDR,
+      genesisValidatorAllocHMX: (genesisValBalanceWei / WEI_PER_HMX).toString(),
       executionAllocHMX: (executionAllocWei / WEI_PER_HMX).toString(),
       beaconGenesisValidators: valCount.toString(),
       beaconStakeHMX: (beaconStakeWei / WEI_PER_HMX).toString(),
-      validatorTotalAllocationHMX: ((valFunded + beaconStakeWei + ownerBalanceWei) / WEI_PER_HMX).toString(),
+      validatorTotalAllocationHMX: ((valFunded + beaconStakeWei + genesisValBalanceWei) / WEI_PER_HMX).toString(),
       totalSupplyHMX: (combinedSupplyWei / WEI_PER_HMX).toString(),
       totalSupplyWei: combinedSupplyWei.toString(),
       securityChecks: {
         strictAllocAllowlist: 'PASS',
         exactBytecodeMatch: 'PASS',
         storageLayoutVerified: 'PASS',
-        noOwnerDumpReserve: 'PASS',
+        genesisValidatorCap10M: 'PASS',
         zeroInitialReleased: 'PASS',
         cancunEip4788Ready: 'PASS',
       },

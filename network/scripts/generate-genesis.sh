@@ -28,14 +28,19 @@ JWT_FILE="${DATA_DIR}/jwt/jwtsecret"
 
 export GENESIS_VALIDATOR_COUNT="${GENESIS_VALIDATOR_COUNT:-4}"
 export VALIDATOR_STAKE_TATA="${VALIDATOR_STAKE_TATA:-32}"
-export OWNER_BOOTSTRAP_GAS_HMX="${OWNER_BOOTSTRAP_GAS_HMX:-100}"
+export GENESIS_VALIDATOR_ALLOC_HMX="${GENESIS_VALIDATOR_ALLOC_HMX:-10000000}"
 export GENESIS_TIMESTAMP="${GENESIS_TIMESTAMP:-$(date +%s)}"
 
 export HIMEX_OWNER_ADDRESS="${HIMEX_OWNER_ADDRESS:-0x3f48248ffe235a5205d1d781fb6c852c71fc1556}"
+export HIMEX_GENESIS_VALIDATOR_ADDR="${HIMEX_GENESIS_VALIDATOR_ADDR:-${HIMEX_OWNER_ADDRESS}}"
 export HIMEX_GENESIS_VAULT_ADDR="${HIMEX_GENESIS_VAULT_ADDR:-0x0000000000000000000000000000000000008101}"
 
 if [[ ! "${HIMEX_OWNER_ADDRESS}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
   echo "ERROR: Invalid HIMEX_OWNER_ADDRESS: ${HIMEX_OWNER_ADDRESS}" >&2
+  exit 1
+fi
+if [[ ! "${HIMEX_GENESIS_VALIDATOR_ADDR}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+  echo "ERROR: Invalid HIMEX_GENESIS_VALIDATOR_ADDR: ${HIMEX_GENESIS_VALIDATOR_ADDR}" >&2
   exit 1
 fi
 if [[ ! "${HIMEX_GENESIS_VAULT_ADDR}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
@@ -61,7 +66,7 @@ if [[ -f "${CONSENSUS_DIR}/genesis.ssz" && ! -f "${MNEMONIC_YAML}" && "${FORCE_R
   exit 0
 fi
 
-echo "Building ${EXEC_DIR}/genesis.json with hardened 3-Pool 10B Genesis Vault..."
+echo "Building ${EXEC_DIR}/genesis.json with hardened 3-Pool 10B Genesis Vault (10M HMX Genesis Validator alloc)..."
 node --input-type=module -e '
 import fs from "node:fs";
 import path from "node:path";
@@ -81,18 +86,18 @@ const valCount = BigInt(process.env.GENESIS_VALIDATOR_COUNT || "4");
 const valStake = BigInt(process.env.VALIDATOR_STAKE_TATA || "32");
 const beaconStake = valCount * valStake * WEI;
 
-const bootstrapGasHmx = BigInt(process.env.OWNER_BOOTSTRAP_GAS_HMX || "100");
-if (bootstrapGasHmx < 0n || bootstrapGasHmx > 10_000n) {
-  throw new Error("OWNER_BOOTSTRAP_GAS_HMX must be between 0 and 10,000 HMX for safety");
+const genesisValAllocHmx = BigInt(process.env.GENESIS_VALIDATOR_ALLOC_HMX || "10000000");
+if (genesisValAllocHmx < 0n || genesisValAllocHmx > 10_000_000n) {
+  throw new Error("GENESIS_VALIDATOR_ALLOC_HMX must be between 0 and 10,000,000 HMX for safety");
 }
-const ownerBootstrapWei = bootstrapGasHmx * WEI;
+const genesisValAllocWei = genesisValAllocHmx * WEI;
 
-const validatorVaultLocked = VALIDATOR_CAP - beaconStake - ownerBootstrapWei;
+const validatorVaultLocked = VALIDATOR_CAP - beaconStake - genesisValAllocWei;
 if (validatorVaultLocked <= 0n) {
-  throw new Error("Beacon stake + bootstrap gas exceeds Validator pool cap");
+  throw new Error("Beacon stake + Genesis validator allocation exceeds 4B Validator pool cap");
 }
 const vaultTotal = validatorVaultLocked + MINING_POOL + COMMUNITY_POOL;
-if (vaultTotal + beaconStake + ownerBootstrapWei !== TOTAL_SUPPLY) {
+if (vaultTotal + beaconStake + genesisValAllocWei !== TOTAL_SUPPLY) {
   throw new Error("Exact 10B supply invariant failed");
 }
 
@@ -101,6 +106,7 @@ genesis.timestamp = "0x" + ts.toString(16);
 
 const vaultAddr = (process.env.HIMEX_GENESIS_VAULT_ADDR || "0x0000000000000000000000000000000000008101").toLowerCase();
 const ownerAddr = (process.env.HIMEX_OWNER_ADDRESS || "0x3f48248ffe235a5205d1d781fb6c852c71fc1556").toLowerCase();
+const genesisValAddr = (process.env.HIMEX_GENESIS_VALIDATOR_ADDR || ownerAddr).toLowerCase();
 
 // Always load the verified hardened 3-Pool deployed bytecode from artifact (never reuse stale bytecode)
 const artifactPath = path.join(rootDir, "src/contracts/himexEmissionVault300Y3PoolArtifact.ts");
@@ -147,9 +153,9 @@ genesis.alloc = {
     storage,
   },
 };
-if (ownerBootstrapWei > 0n) {
-  genesis.alloc[ownerAddr] = {
-    balance: "0x" + ownerBootstrapWei.toString(16),
+if (genesisValAllocWei > 0n) {
+  genesis.alloc[genesisValAddr] = {
+    balance: "0x" + genesisValAllocWei.toString(16),
   };
 }
 
@@ -157,7 +163,7 @@ fs.writeFileSync(genesisPath, JSON.stringify(genesis, null, 2) + "\n");
 console.log(
   "Upgraded genesis.json timestamp=" + genesis.timestamp +
   " vault=" + vaultAddr + " (3B Community + 3B Mining + " + (validatorVaultLocked / WEI).toString() + " HMX Validator)" +
-  " ownerGas=" + (ownerBootstrapWei / WEI).toString() + " HMX" +
+  " genesisValidator=" + genesisValAddr + " (" + (genesisValAllocWei / WEI).toString() + " HMX)" +
   " beaconStake=" + (beaconStake / WEI).toString() + " HMX"
 );
 ' "${EXEC_DIR}/genesis.json" "${ROOT_DIR}"
