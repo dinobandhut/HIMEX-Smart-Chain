@@ -160,4 +160,37 @@ CREATE TABLE IF NOT EXISTS dashboard_links (
 
 CREATE INDEX IF NOT EXISTS idx_dashboard_links_created ON dashboard_links (created_at ASC, id ASC);
 
+CREATE TABLE IF NOT EXISTS community_nodes (
+  id BIGSERIAL PRIMARY KEY,
+  node_type VARCHAR(32) NOT NULL,
+  label VARCHAR(80) NOT NULL,
+  endpoint_url TEXT NOT NULL UNIQUE,
+  operator_address VARCHAR(42) NOT NULL,
+  region VARCHAR(64) NOT NULL DEFAULT 'Global',
+  pq_pubkey_hash VARCHAR(66),
+  sync_status VARCHAR(24) NOT NULL DEFAULT 'unknown',
+  uptime_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+  latency_ms INTEGER,
+  synced_block BIGINT,
+  served_requests BIGINT NOT NULL DEFAULT 0,
+  total_checks INTEGER NOT NULL DEFAULT 0,
+  passed_checks INTEGER NOT NULL DEFAULT 0,
+  performance_score NUMERIC(6, 2) NOT NULL DEFAULT 0,
+  total_rewarded_hmx NUMERIC(30, 8) NOT NULL DEFAULT 0,
+  last_checked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
+CREATE INDEX IF NOT EXISTS idx_community_nodes_score ON community_nodes (performance_score DESC, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS community_infra_pool_state (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  pool_cap_hmx NUMERIC(30, 8) NOT NULL DEFAULT 3000000000,
+  distributed_hmx NUMERIC(30, 8) NOT NULL DEFAULT 0,
+  genesis_timestamp_sec BIGINT NOT NULL DEFAULT 1798110001,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO community_infra_pool_state (id, pool_cap_hmx, distributed_hmx, genesis_timestamp_sec)
+VALUES (1, 3000000000, 0, 1798110001)
+ON CONFLICT (id) DO NOTHING;

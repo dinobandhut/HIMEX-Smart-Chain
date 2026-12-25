@@ -103,6 +103,11 @@ const EnvSchema = z.object({
     .optional()
     .transform((v) => v?.trim() || ''),
   MARKET_PRICE_CACHE_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(60_000),
+  COMMUNITY_PROBE_ENABLED: z
+    .string()
+    .default('true')
+    .transform((v) => v.toLowerCase() === 'true'),
+  COMMUNITY_PROBE_INTERVAL_MS: z.coerce.number().int().min(60_000).max(3_600_000).default(300_000),
 });
 
 const parsedEnv = EnvSchema.parse(process.env);

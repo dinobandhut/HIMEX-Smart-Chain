@@ -21,6 +21,20 @@ import {
   isValidDashboardUrl,
   listDashboardLinks,
 } from '../config/dashboardLinks';
+import {
+  COMMUNITY_NODE_TYPES,
+  CommunityNodeType,
+  assertPublicResolvableHost,
+  buildCommunityDistributeMessage,
+  buildCommunityNodeDeleteMessage,
+  buildCommunityNodeRegisterMessage,
+  computePerformanceScore,
+  ensureCommunityInfraTables,
+  getCommunityBootstrapInfo,
+  listCommunityNodesAndPool,
+  probeExternalCommunityNode,
+  validateCommunityEndpointFormat,
+} from '../config/communityInfra';
 
 const AddressParam = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'Invalid EVM address');
 const HashParam = z.string().regex(/^0x[0-9a-fA-F]{64}$/, 'Invalid 32-byte hash');
@@ -933,6 +947,372 @@ export function createExplorerRouter(): Router {
     }
 
     res.json({ deleted: true, id });
+  });
+
+  const communityLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many community infrastructure requests; please wait a minute.' },
+  });
+  const lastCommunityIssuedAtByAddr = new Map<string, number>();
+
+  const RegisterCommunityNodeSchema = z.object({
+    nodeType: z.enum(COMMUNITY_NODE_TYPES),
+    label: z.string().trim().min(2, 'Label must be at least 2 chars').max(80, 'Label max 80 chars'),
+    endpointUrl: z.string().trim().min(8).max(300),
+    operatorAddress: AddressParam,
+    region: z.string().trim().min(2).max(64).optional().default('Global'),
+    pqPublicKeyHash: z
+      .string()
+      .trim()
+      .regex(/^0x[0-9a-fA-F]{64}$/, 'Invalid 32-byte post-quantum public key hash')
+      .optional()
+      .or(z.literal('')),
+    issuedAt: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
+  });
+
+  const CommunitySignedActionSchema = z.object({
+    issuedAt: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
+  });
+
+  const DistributeCommunityPoolSchema = z.object({
+    amountHmx: z.string().regex(/^\d+(\.\d{1,6})?$/, 'Enter a valid HMX amount (up to 6 decimals)'),
+    issuedAt: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'Invalid EIP-191 signature'),
+  });
+
+  router.get('/community-nodes/bootstrap', async (_req: Request, res: Response) => {
+    try {
+      const info = await getCommunityBootstrapInfo({
+        chainId: env.CHAIN_ID,
+        gethRpcUrl: env.GETH_HTTP_RPC_URL,
+        beaconApiUrl: env.LIGHTHOUSE_BEACON_API_URL,
+      });
+      res.json(info);
+    } catch (err) {
+      console.error('[community-nodes] bootstrap error:', err);
+      res.status(500).json({ error: 'Unable to load community bootstrap details' });
+    }
+  });
+
+  router.get('/community-nodes', async (_req: Request, res: Response) => {
+    try {
+      const data = await listCommunityNodesAndPool();
+      res.json({
+        ownerAddress: getAddress(env.OWNER_ADDRESS),
+        ...data,
+      });
+    } catch (err) {
+      console.error('[community-nodes] GET error:', err);
+      res.status(500).json({ error: 'Unable to load community infrastructure registry' });
+    }
+  });
+
+  router.post('/community-nodes', communityLimiter, async (req: Request, res: Response) => {
+    const parsed = RegisterCommunityNodeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid node registration payload', details: parsed.error.flatten() });
+      return;
+    }
+
+    const { nodeType, label, endpointUrl, operatorAddress, region, pqPublicKeyHash, issuedAt, signature } = parsed.data;
+    const operatorLower = operatorAddress.toLowerCase();
+
+    if (operatorLower === env.OWNER_ADDRESS.toLowerCase()) {
+      res.status(403).json({
+        error: 'Owner wallet cannot register servers in the 3B Community Infrastructure reward pool (reserved for external community operators).',
+      });
+      return;
+    }
+
+    const formatCheck = validateCommunityEndpointFormat(endpointUrl);
+    if (!formatCheck.ok) {
+      res.status(400).json({ error: formatCheck.error });
+      return;
+    }
+
+    const dnsErr = await assertPublicResolvableHost(formatCheck.hostname);
+    if (dnsErr) {
+      res.status(400).json({ error: dnsErr });
+      return;
+    }
+
+    if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
+      res.status(400).json({ error: 'Signature timestamp expired; please sign again.' });
+      return;
+    }
+    const lastIssued = lastCommunityIssuedAtByAddr.get(operatorLower) ?? 0;
+    if (issuedAt <= lastIssued) {
+      res.status(409).json({ error: 'Replay detected: please sign a new registration.' });
+      return;
+    }
+
+    const message = buildCommunityNodeRegisterMessage({
+      chainId: env.CHAIN_ID,
+      nodeType,
+      label,
+      endpointUrl: formatCheck.normalized,
+      operatorAddress: operatorLower,
+      issuedAt,
+    });
+
+    let recovered: string;
+    try {
+      recovered = verifyMessage(message, signature);
+    } catch {
+      res.status(400).json({ error: 'Failed to verify operator wallet signature' });
+      return;
+    }
+
+    if (recovered.toLowerCase() !== operatorLower) {
+      res.status(403).json({ error: 'Signature does not match the specified operator wallet address.' });
+      return;
+    }
+
+    lastCommunityIssuedAtByAddr.set(operatorLower, issuedAt);
+    await ensureCommunityInfraTables();
+
+    const cpRes = await query<{ latest_indexed_block: string }>('SELECT latest_indexed_block::text FROM chain_checkpoints WHERE id = 1').catch(() => ({ rows: [] }));
+    const refBlock = Number(cpRes.rows[0]?.latest_indexed_block ?? 0);
+    const probe = await probeExternalCommunityNode({
+      endpointUrl: formatCheck.normalized,
+      nodeType,
+      expectedChainId: env.CHAIN_ID,
+      referenceBlock: refBlock,
+      referenceAddress: env.OWNER_ADDRESS,
+    });
+
+    const totalChecks = 1;
+    const passedChecks = probe.ok ? 1 : 0;
+    const uptimePct = probe.ok ? 100 : 0;
+    const performanceScore = computePerformanceScore({
+      uptimePct,
+      syncStatus: probe.syncStatus,
+      latencyMs: probe.latencyMs,
+      servedRequests: probe.ok ? 1 : 0,
+    });
+
+    try {
+      const inserted = await query<{ id: string }>(
+        `INSERT INTO community_nodes (
+           node_type, label, endpoint_url, operator_address, region, pq_pubkey_hash,
+           sync_status, uptime_pct, latency_ms, synced_block, served_requests,
+           total_checks, passed_checks, performance_score, last_checked_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
+         RETURNING id::text`,
+        [
+          nodeType,
+          label,
+          formatCheck.normalized,
+          getAddress(operatorLower),
+          region,
+          pqPublicKeyHash ? pqPublicKeyHash.toLowerCase() : null,
+          probe.syncStatus,
+          uptimePct,
+          probe.latencyMs,
+          probe.syncedBlock,
+          probe.ok ? 1 : 0,
+          totalChecks,
+          passedChecks,
+          performanceScore,
+        ]
+      );
+      const data = await listCommunityNodesAndPool();
+      const created = data.nodes.find((n) => n.id === inserted.rows[0]?.id) ?? null;
+      res.status(201).json({ node: created, probeDetail: probe.detail, pool: data.pool });
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === '23505') {
+        res.status(409).json({ error: 'This endpoint URL is already registered.' });
+        return;
+      }
+      console.error('[community-nodes] POST error:', err);
+      res.status(500).json({ error: 'Failed to register community node' });
+    }
+  });
+
+  router.post('/community-nodes/:id/probe', communityLimiter, async (req: Request, res: Response) => {
+    const id = String(req.params.id ?? '').trim();
+    if (!/^\d+$/.test(id)) {
+      res.status(400).json({ error: 'Invalid node ID' });
+      return;
+    }
+    await ensureCommunityInfraTables();
+    const existing = await query<{
+      id: string;
+      node_type: string;
+      endpoint_url: string;
+      total_checks: number;
+      passed_checks: number;
+      served_requests: string;
+    }>('SELECT id::text, node_type, endpoint_url, total_checks, passed_checks, served_requests::text FROM community_nodes WHERE id = $1::bigint', [id]);
+
+    if (existing.rowCount === 0) {
+      res.status(404).json({ error: 'Community node not found' });
+      return;
+    }
+    const row = existing.rows[0];
+    const cpRes = await query<{ latest_indexed_block: string }>('SELECT latest_indexed_block::text FROM chain_checkpoints WHERE id = 1').catch(() => ({ rows: [] }));
+    const refBlock = Number(cpRes.rows[0]?.latest_indexed_block ?? 0);
+
+    const probe = await probeExternalCommunityNode({
+      endpointUrl: row.endpoint_url,
+      nodeType: row.node_type as CommunityNodeType,
+      expectedChainId: env.CHAIN_ID,
+      referenceBlock: refBlock,
+      referenceAddress: env.OWNER_ADDRESS,
+    });
+
+    const totalChecks = Number(row.total_checks) + 1;
+    const passedChecks = Number(row.passed_checks) + (probe.ok ? 1 : 0);
+    const servedRequests = Number(row.served_requests) + (probe.ok ? 1 : 0);
+    const uptimePct = Math.round((passedChecks / totalChecks) * 10000) / 100;
+    const performanceScore = computePerformanceScore({
+      uptimePct,
+      syncStatus: probe.syncStatus,
+      latencyMs: probe.latencyMs,
+      servedRequests,
+    });
+
+    await query(
+      `UPDATE community_nodes
+       SET sync_status = $1, uptime_pct = $2, latency_ms = $3, synced_block = $4,
+           served_requests = $5, total_checks = $6, passed_checks = $7,
+           performance_score = $8, last_checked_at = NOW()
+       WHERE id = $9::bigint`,
+      [probe.syncStatus, uptimePct, probe.latencyMs, probe.syncedBlock, servedRequests, totalChecks, passedChecks, performanceScore, id]
+    );
+
+    const data = await listCommunityNodesAndPool();
+    res.json({
+      probeDetail: probe.detail,
+      node: data.nodes.find((n) => n.id === id) ?? null,
+      pool: data.pool,
+    });
+  });
+
+  router.delete('/community-nodes/:id', communityLimiter, async (req: Request, res: Response) => {
+    const id = String(req.params.id ?? '').trim();
+    if (!/^\d+$/.test(id)) {
+      res.status(400).json({ error: 'Invalid node ID' });
+      return;
+    }
+    const parsed = CommunitySignedActionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid signature payload' });
+      return;
+    }
+    const { issuedAt, signature } = parsed.data;
+    if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
+      res.status(400).json({ error: 'Signature timestamp expired; please sign again.' });
+      return;
+    }
+
+    await ensureCommunityInfraTables();
+    const existing = await query<{ operator_address: string }>('SELECT operator_address FROM community_nodes WHERE id = $1::bigint', [id]);
+    if (existing.rowCount === 0) {
+      res.status(404).json({ error: 'Community node not found' });
+      return;
+    }
+
+    const message = buildCommunityNodeDeleteMessage({ chainId: env.CHAIN_ID, id, issuedAt });
+    let recovered: string;
+    try {
+      recovered = verifyMessage(message, signature).toLowerCase();
+    } catch {
+      res.status(400).json({ error: 'Failed to verify wallet signature' });
+      return;
+    }
+
+    const lastIssued = lastCommunityIssuedAtByAddr.get(recovered) ?? 0;
+    if (issuedAt <= lastIssued) {
+      res.status(409).json({ error: 'Replay detected: please sign a new request.' });
+      return;
+    }
+
+    const isOwner = recovered === env.OWNER_ADDRESS.toLowerCase();
+    const isOperator = recovered === existing.rows[0].operator_address.toLowerCase();
+    if (!isOwner && !isOperator) {
+      res.status(403).json({ error: 'Only the node operator or chain owner can remove this node.' });
+      return;
+    }
+
+    lastCommunityIssuedAtByAddr.set(recovered, issuedAt);
+    await query('DELETE FROM community_nodes WHERE id = $1::bigint', [id]);
+    res.json({ deleted: true, id });
+  });
+
+  router.post('/community-nodes/distribute', communityLimiter, async (req: Request, res: Response) => {
+    const parsed = DistributeCommunityPoolSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid distribution payload', details: parsed.error.flatten() });
+      return;
+    }
+    const { amountHmx, issuedAt, signature } = parsed.data;
+    const requestedAmount = Number(amountHmx);
+    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+      res.status(400).json({ error: 'Distribution amount must be greater than 0 HMX.' });
+      return;
+    }
+    if (Math.abs(Date.now() - issuedAt) > 5 * 60_000) {
+      res.status(400).json({ error: 'Signature timestamp expired; please sign again.' });
+      return;
+    }
+    const ownerLower = env.OWNER_ADDRESS.toLowerCase();
+    const lastIssued = lastCommunityIssuedAtByAddr.get(ownerLower) ?? 0;
+    if (issuedAt <= lastIssued) {
+      res.status(409).json({ error: 'Replay detected: please sign a new distribution.' });
+      return;
+    }
+
+    const message = buildCommunityDistributeMessage({ chainId: env.CHAIN_ID, amountHmx, issuedAt });
+    let recovered: string;
+    try {
+      recovered = verifyMessage(message, signature).toLowerCase();
+    } catch {
+      res.status(400).json({ error: 'Failed to verify owner wallet signature' });
+      return;
+    }
+    if (recovered !== ownerLower) {
+      res.status(403).json({ error: 'Only the owner wallet can record community reward pool distributions.' });
+      return;
+    }
+
+    lastCommunityIssuedAtByAddr.set(ownerLower, issuedAt);
+    const snapshot = await listCommunityNodesAndPool();
+    if (requestedAmount > snapshot.pool.remainingHmx) {
+      res.status(400).json({
+        error: `Amount exceeds remaining 3B Community Infrastructure pool (${snapshot.pool.remainingHmx.toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX left).`,
+      });
+      return;
+    }
+
+    const eligible = snapshot.nodes.filter((n) => n.syncStatus === 'synced' && n.performanceScore > 0);
+    if (eligible.length === 0) {
+      res.status(400).json({ error: 'No synced community nodes are currently eligible to receive rewards.' });
+      return;
+    }
+
+    const totalScore = eligible.reduce((acc, n) => acc + n.performanceScore, 0);
+    for (const node of eligible) {
+      const share = (requestedAmount * node.performanceScore) / totalScore;
+      await query(
+        'UPDATE community_nodes SET total_rewarded_hmx = total_rewarded_hmx + $1::numeric WHERE id = $2::bigint',
+        [share.toFixed(8), node.id]
+      );
+    }
+
+    await query(
+      'UPDATE community_infra_pool_state SET distributed_hmx = distributed_hmx + $1::numeric, updated_at = NOW() WHERE id = 1',
+      [requestedAmount.toFixed(8)]
+    );
+
+    const updated = await listCommunityNodesAndPool();
+    res.json({ distributedHmx: requestedAmount, eligibleCount: eligible.length, ...updated });
   });
 
   router.get('/search', async (req: Request, res: Response) => {

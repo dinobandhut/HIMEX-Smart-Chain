@@ -11,6 +11,7 @@ import {
   Pickaxe,
   RefreshCw,
   Search,
+  Server,
   Settings2,
   ShieldCheck,
   Wallet,
@@ -51,6 +52,7 @@ import { TokenTransferView } from './components/TokenTransferView';
 import { MiningView } from './components/MiningView';
 import { TokensView } from './components/TokensView';
 import { BlockchainDashboardView } from './components/BlockchainDashboardView';
+import { CommunityInfrastructureView } from './components/CommunityInfrastructureView';
 import { shortHash } from './components/Formatters';
 
 type ActiveRoute =
@@ -65,10 +67,11 @@ type ActiveRoute =
   | { view: 'validators' }
   | { view: 'transfer'; recipient?: string }
   | { view: 'dashboard' }
-  | { view: 'mining' };
+  | { view: 'mining' }
+  | { view: 'infrastructure' };
 
 const EXPLORER_VIEWS = new Set<ActiveRoute['view']>(['overview', 'blocks', 'block', 'transactions', 'tx', 'address']);
-const PORTAL_VIEWS = new Set<ActiveRoute['view']>(['dashboard', 'mining', 'transfer', 'tokens', 'contracts', 'validators']);
+const PORTAL_VIEWS = new Set<ActiveRoute['view']>(['dashboard', 'mining', 'transfer', 'tokens', 'contracts', 'validators', 'infrastructure']);
 
 function isRouteAllowed(view: ActiveRoute['view'], siteMode: SiteMode): boolean {
   if (siteMode === 'explorer') return EXPLORER_VIEWS.has(view);
@@ -127,7 +130,8 @@ function getInitialRoute(siteMode: SiteMode): ActiveRoute {
         viewParam === 'contracts' ||
         viewParam === 'tokens' ||
         viewParam === 'validators' ||
-        viewParam === 'mining'
+        viewParam === 'mining' ||
+        viewParam === 'infrastructure'
       ) {
         requested = { view: viewParam };
       }
@@ -313,6 +317,7 @@ export default function App() {
         ['tokens', 'Tokens'],
         ['contracts', 'Contracts'],
         ['validators', 'Validators'],
+        ['infrastructure', 'Infrastructure'],
       ] as const;
     }
     return [
@@ -323,6 +328,7 @@ export default function App() {
       ['tokens', 'Tokens'],
       ['contracts', 'Contracts'],
       ['validators', 'Validators'],
+      ['infrastructure', 'Infrastructure'],
     ] as const;
   }, [siteMode]);
 
@@ -337,6 +343,7 @@ export default function App() {
       ['transactions', 'Transactions', ListOrdered],
       ['contracts', 'Contracts', FileCode2],
       ['validators', 'Validators', ShieldCheck],
+      ['infrastructure', 'Community Infrastructure', Server],
     ] as const;
     return allItems.filter(([key]) => isRouteAllowed(key, siteMode));
   }, [siteMode]);
@@ -819,6 +826,20 @@ export default function App() {
             walletAccount={wallet.account}
             onOpenWalletModal={() => wallet.openModal()}
             onSelectAddress={(addr) => navigateTo({ view: 'address', address: addr })}
+          />
+        )}
+
+        {isRouteAllowed('infrastructure', siteMode) && route.view === 'infrastructure' && (
+          <CommunityInfrastructureView
+            client={client}
+            walletAccount={wallet.account}
+            activeProvider={wallet.activeProvider}
+            isReadOnly={wallet.isReadOnly}
+            isTataNetwork={wallet.isTataNetwork}
+            isChainOwner={isChainOwner}
+            onOpenWalletModal={() => wallet.openModal()}
+            onSwitchToTataChain={wallet.addOrSwitchTataChain}
+            onNavigate={(view) => navigateTo({ view })}
           />
         )}
 

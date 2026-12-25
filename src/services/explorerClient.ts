@@ -65,6 +65,59 @@ export interface DashboardCustomLink {
   createdAt: string;
 }
 
+export type CommunityNodeType = 'public_rpc' | 'explorer' | 'full_node' | 'backup_archive';
+
+export interface CommunityNodeRecord {
+  id: string;
+  nodeType: CommunityNodeType;
+  label: string;
+  endpointUrl: string;
+  operatorAddress: string;
+  region: string;
+  pqPublicKeyHash: string | null;
+  syncStatus: 'unknown' | 'synced' | 'syncing' | 'offline' | 'wrong_chain';
+  uptimePct: number;
+  latencyMs: number | null;
+  syncedBlock: number | null;
+  servedRequests: number;
+  totalChecks: number;
+  passedChecks: number;
+  performanceScore: number;
+  totalRewardedHmx: string;
+  lastCheckedAt: string | null;
+  createdAt: string;
+}
+
+export interface CommunityPoolSummary {
+  poolCapHmx: number;
+  distributedHmx: number;
+  remainingHmx: number;
+  currentPeriod: number;
+  periodYearsLabel: string;
+  periodBudgetHmx: number;
+  dailyBudgetHmx: number;
+  perBlockRewardHmx: number;
+  txRequiredPerBlock: number;
+  elapsedDays: number;
+  genesisTimestampSec: number;
+  activeNodeCount: number;
+}
+
+export interface CommunityBootstrapInfo {
+  chainId: number;
+  networkId: number;
+  chainIdHex: string;
+  gethEnode: string | null;
+  beaconEnr: string | null;
+  p2pPorts: { geth: string; lighthouseBeacon: string };
+  officialRpc: string;
+  officialExplorer: string;
+  composeFile: string;
+  setupScript: string;
+  genesisTimestampSec: number;
+  latestBlock: number;
+}
+
 export interface ExplorerBlock {
   number: string | number;
   hash: string;
@@ -987,6 +1040,73 @@ export class TataExplorerClient {
         body: JSON.stringify(payload),
       }
     );
+  }
+
+  async getCommunityBootstrap(): Promise<CommunityBootstrapInfo> {
+    return fetchJson(`${this.apiUrl}/community-nodes/bootstrap`);
+  }
+
+  async getCommunityNodes(): Promise<{
+    ownerAddress: string;
+    nodes: CommunityNodeRecord[];
+    pool: CommunityPoolSummary;
+  }> {
+    return fetchJson(`${this.apiUrl}/community-nodes`);
+  }
+
+  async registerCommunityNode(payload: {
+    nodeType: CommunityNodeType;
+    label: string;
+    endpointUrl: string;
+    operatorAddress: string;
+    region: string;
+    pqPublicKeyHash?: string;
+    issuedAt: number;
+    signature: string;
+  }): Promise<{ node: CommunityNodeRecord | null; probeDetail: string; pool: CommunityPoolSummary }> {
+    return fetchJson(`${this.apiUrl}/community-nodes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async probeCommunityNode(id: string): Promise<{
+    probeDetail: string;
+    node: CommunityNodeRecord | null;
+    pool: CommunityPoolSummary;
+  }> {
+    return fetchJson(`${this.apiUrl}/community-nodes/${encodeURIComponent(id)}/probe`, {
+      method: 'POST',
+    });
+  }
+
+  async deleteCommunityNode(
+    id: string,
+    payload: { issuedAt: number; signature: string }
+  ): Promise<{ deleted: boolean; id: string }> {
+    return fetchJson(`${this.apiUrl}/community-nodes/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async distributeCommunityPool(payload: {
+    amountHmx: string;
+    issuedAt: number;
+    signature: string;
+  }): Promise<{
+    distributedHmx: number;
+    eligibleCount: number;
+    nodes: CommunityNodeRecord[];
+    pool: CommunityPoolSummary;
+  }> {
+    return fetchJson(`${this.apiUrl}/community-nodes/distribute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
   }
 }
 

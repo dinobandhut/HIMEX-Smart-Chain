@@ -2776,7 +2776,7 @@ export function ValidatorsView({
         )}
       </div>
 
-      {/* 300-Year, 12s-Block, 3-Year-Halving Emission Vault (4B Validator + 4B Mining) */}
+      {/* 300-Year, 12s-Block, -10%/3Y Emission Vault (3B Community + 4B Validator + 3B Mining = 10B HMX) */}
       <EmissionVault300YCard
         rpcUrl={effectiveRpcUrl}
         delegationTargetAddr={delegationAddr}

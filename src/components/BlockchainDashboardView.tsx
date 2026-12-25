@@ -12,6 +12,7 @@ import {
   Pickaxe,
   Plus,
   RefreshCw,
+  Server,
   ShieldCheck,
   Trash2,
   Wallet,
@@ -53,7 +54,7 @@ interface BlockchainDashboardViewProps {
   isReadOnly: boolean;
   onRefresh: () => void;
   onAddOrSwitchChain: () => Promise<void> | void;
-  onNavigate: (view: 'mining' | 'transfer' | 'tokens' | 'contracts' | 'validators') => void;
+  onNavigate: (view: 'mining' | 'transfer' | 'tokens' | 'contracts' | 'validators' | 'infrastructure') => void;
 }
 
 const GITHUB_REPO_URL = 'https://github.com/dinobandhut/HIMEX-Smart-Chain';
@@ -226,13 +227,13 @@ export function BlockchainDashboardView({
       {
         key: 'vault300y',
         label: 'Genesis 300Y Emission Vault',
-        role: 'Locks 4B Validator + 4B Mining HMX for 300 years',
+        role: '300Y Vault (target 3B Community + 4B Validator + 3B Mining; live 0x...8101 holds 4B + 4B)',
         address: getSavedEmissionVault300YAddress(),
       },
       {
         key: 'owner',
         label: 'Owner / Treasury Reserve',
-        role: 'Protocol governance & ~2B ecosystem reserve',
+        role: 'Protocol governance & Community 3B transition reserve (current live chain)',
         address: TATA_CHAIN_CONFIG.ownerAddress,
       },
       {
@@ -505,9 +506,10 @@ export function BlockchainDashboardView({
     ['Fixed Total Supply', `${TATA_CHAIN_CONFIG.totalSupply} ${TATA_CHAIN_CONFIG.nativeCurrency.symbol}`],
     ['Emission Duration', `${EMISSION_300Y_CONFIG.years} Years (${EMISSION_300Y_CONFIG.totalEras} periods)`],
     ['Reward Reduction', `${EMISSION_300Y_CONFIG.decayPercentPerPeriod}% every ${EMISSION_300Y_CONFIG.halvingYears} Years (×${EMISSION_300Y_CONFIG.retentionFactor})`],
-    ['Period 0 Reward (Y1–Y3)', `${Number(EMISSION_300Y_CONFIG.era0BlockRewardHmx).toFixed(6)} HMX / block`],
-    ['300th Year Reward (per pool)', `${Number(EMISSION_300Y_CONFIG.era99YearHmx).toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX / yr`],
-    ['Period 99 Block Reward', `${Number(EMISSION_300Y_CONFIG.era99BlockRewardHmx).toFixed(6)} HMX / block`],
+    ['Period 0 (3B Community / Mining)', `${Number(EMISSION_300Y_CONFIG.pool3BEra0BlockRewardHmx).toFixed(6)} HMX / block`],
+    ['Period 0 (4B Validator)', `${Number(EMISSION_300Y_CONFIG.era0BlockRewardHmx).toFixed(6)} HMX / block`],
+    ['300th Year (3B / 4B)', `${Number(EMISSION_300Y_CONFIG.pool3BEra99YearHmx).toLocaleString('en-US', { maximumFractionDigits: 2 })} / ${Number(EMISSION_300Y_CONFIG.era99YearHmx).toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX/yr`],
+    ['Period 99 Block (3B / 4B)', `${Number(EMISSION_300Y_CONFIG.pool3BEra99BlockRewardHmx).toFixed(6)} / ${Number(EMISSION_300Y_CONFIG.era99BlockRewardHmx).toFixed(6)} HMX`],
     ['Tx Required Per Block', `Starts at ${EMISSION_300Y_CONFIG.txReqBase} tx, +1 every ${EMISSION_300Y_CONFIG.txReqStepDays} days`],
     ['Tx/Block Req at Year 300', `${EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')} txs / block`],
     ['Genesis Validators', `${GENESIS_VALIDATORS_COUNT} × ${GENESIS_VALIDATOR_STAKE_HMX} HMX (${GENESIS_BEACON_STAKE_HMX} HMX total)`],
@@ -526,36 +528,28 @@ export function BlockchainDashboardView({
 
   const supplyAllocations = [
     {
-      label: 'Validator Emission Pool (300Y Vault)',
-      amount: `${EMISSION_300Y_CONFIG.poolCapHmx.toLocaleString('en-US')} HMX`,
-      pct: '40.00%',
-      widthPct: 40,
+      label: 'Community RPC & Explorer Pool (300Y)',
+      amount: `${EMISSION_300Y_CONFIG.communityPoolCapHmx.toLocaleString('en-US')} HMX`,
+      pct: '30.00%',
+      widthPct: 30,
       barClass: 'bg-teal-700',
-      note: 'Locked in Genesis Vault 0x...8101 for PoS validators',
+      note: 'External public RPC, Explorer, Full & Archive nodes (not owner server)',
     },
     {
-      label: 'Mining Emission Pool (300Y Vault)',
-      amount: `${EMISSION_300Y_CONFIG.poolCapHmx.toLocaleString('en-US')} HMX`,
+      label: 'Validator Pool (300Y)',
+      amount: `${EMISSION_300Y_CONFIG.validatorPoolCapHmx.toLocaleString('en-US')} HMX`,
       pct: '40.00%',
       widthPct: 40,
-      barClass: 'bg-slate-800',
-      note: 'Locked in Genesis Vault 0x...8101 for miners',
+      barClass: 'bg-slate-900',
+      note: 'PoS block creation, verification, staking & network security',
     },
     {
-      label: 'Treasury & Ecosystem Reserve',
-      amount: `${OWNER_GENESIS_RESERVE_HMX.toLocaleString('en-US')} HMX`,
-      pct: '19.9999%',
-      widthPct: 19.9,
+      label: 'Mining Pool (300Y)',
+      amount: `${EMISSION_300Y_CONFIG.miningPoolCapHmx.toLocaleString('en-US')} HMX`,
+      pct: '30.00%',
+      widthPct: 30,
       barClass: 'bg-emerald-600',
-      note: 'Owner wallet reserve (2B minus 128 HMX Genesis stake)',
-    },
-    {
-      label: 'Genesis Beacon Validator Stake',
-      amount: `${GENESIS_BEACON_STAKE_HMX.toLocaleString('en-US')} HMX`,
-      pct: '0.0001%',
-      widthPct: 0.1,
-      barClass: 'bg-amber-500',
-      note: '4 initial consensus validators (32 HMX each)',
+      note: 'PoW miners, mining pools & difficulty adjustment (fixed cap)',
     },
   ];
 
@@ -589,6 +583,12 @@ export function BlockchainDashboardView({
       title: 'Validators',
       desc: 'Delegation, public validators & 300Y Vault',
       Icon: ShieldCheck,
+    },
+    {
+      key: 'infrastructure' as const,
+      title: 'Community Infrastructure',
+      desc: '3B RPC/Explorer rewards & Quantum Shield',
+      Icon: Server,
     },
   ];
 
@@ -761,7 +761,7 @@ export function BlockchainDashboardView({
               300-Year Tokenomics &amp; Fixed Supply Allocation
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Formula: R(n) = R₀ × 0.90ⁿ (n = 0–99) · Reward decreases 10% every 3 years over 100 periods (300 years) per 4B HMX pool · Tx requirement +1 every 10 days.
+              3-Pool 300Y Model: 3B Community RPC &amp; Explorer + 4B Validator + 3B Mining = 10B HMX · R(n) = R₀ × 0.90ⁿ (−10% every 3 years) · Tx req +1 every 10 days.
             </p>
           </div>
           <span className="text-xs font-mono font-semibold text-slate-800">
@@ -781,11 +781,11 @@ export function BlockchainDashboardView({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {supplyAllocations.map((item) => (
               <div
                 key={item.label}
-                className="border border-slate-200 rounded-md p-4 flex items-start justify-between gap-3"
+                className="border border-slate-200 rounded-md p-4 flex flex-col justify-between gap-3"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <span className={`w-2.5 h-2.5 rounded-sm mt-1 shrink-0 ${item.barClass}`} />
@@ -794,7 +794,7 @@ export function BlockchainDashboardView({
                     <div className="text-xs text-slate-500 mt-0.5">{item.note}</div>
                   </div>
                 </div>
-                <div className="text-right shrink-0">
+                <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-slate-100">
                   <div className="text-sm font-mono font-semibold tabular-nums text-slate-900">
                     {item.amount}
                   </div>
@@ -806,34 +806,37 @@ export function BlockchainDashboardView({
 
           <div className="border-t border-slate-200 pt-4 space-y-3">
             <div className="text-xs font-semibold text-slate-800">
-              Per-Pool 3-Year Emission Curve (Validator 4B OR Mining 4B · R(n) = R₀ × 0.90ⁿ)
+              3-Year Emission Curve — Community 3B · Validator 4B · Mining 3B (R(n) = R₀ × 0.90ⁿ)
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {[0, 1, 10, 99].map((n) => {
-                const r0 = Number(EMISSION_300Y_CONFIG.era0BudgetHmx);
-                const budget = r0 * Math.pow(0.9, n);
-                const perBlock = budget / EMISSION_300Y_CONFIG.halvingIntervalBlocks;
-                const budgetLabel =
-                  budget >= 1_000_000
-                    ? `${(budget / 1_000_000).toFixed(2)}M HMX`
-                    : `${budget.toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX`;
+                const r0_3b = Number(EMISSION_300Y_CONFIG.pool3BEra0BudgetHmx);
+                const r0_4b = Number(EMISSION_300Y_CONFIG.era0BudgetHmx);
+                const b3 = r0_3b * Math.pow(0.9, n);
+                const b4 = r0_4b * Math.pow(0.9, n);
+                const blk3 = b3 / EMISSION_300Y_CONFIG.halvingIntervalBlocks;
+                const blk4 = b4 / EMISSION_300Y_CONFIG.halvingIntervalBlocks;
+                const fmt = (v: number) =>
+                  v >= 1_000_000
+                    ? `${(v / 1_000_000).toFixed(2)}M`
+                    : v.toLocaleString('en-US', { maximumFractionDigits: 2 });
                 return (
-                  <div key={n} className="bg-slate-50 border border-slate-200 rounded-md p-3">
+                  <div key={n} className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-1">
                     <div className="text-[11px] text-slate-500">
                       Period #{n} (Y{n * 3 + 1}–{(n + 1) * 3})
                     </div>
-                    <div className="mt-1 font-mono font-semibold text-slate-900">
-                      {budgetLabel}
+                    <div className="font-mono text-[11px] text-teal-800">
+                      3B: {fmt(b3)} ({blk3.toFixed(n === 99 ? 6 : 4)}/blk)
                     </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-teal-700">
-                      {perBlock.toFixed(n === 99 ? 6 : 4)} HMX / 12s block
+                    <div className="font-mono text-[11px] text-slate-900">
+                      4B: {fmt(b4)} ({blk4.toFixed(n === 99 ? 6 : 4)}/blk)
                     </div>
                   </div>
                 );
               })}
             </div>
             <div className="text-[11px] text-slate-600 font-mono">
-              300th Year (per 4B pool): {Number(EMISSION_300Y_CONFIG.era99YearHmx).toLocaleString('en-US', { maximumFractionDigits: 2 })} HMX/year · {Number(EMISSION_300Y_CONFIG.era99DayHmx).toFixed(2)} HMX/day · Tx Required/Block: Day 0 = 1, Day 10 = 2, Year 1 = 37, Year 300 = {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')} txs/block (+1 every 10 days).
+              Target 3-Pool Split: 3B Community RPC &amp; Explorer + 4B Validator + 3B Mining = 10B HMX (no extra reserve). Note: live deployed Genesis Vault 0x...8101 holds 4B + 4B (Owner: {OWNER_GENESIS_RESERVE_HMX.toLocaleString('en-US')} HMX, Genesis stake: {GENESIS_BEACON_STAKE_HMX} HMX) until upgraded. Tx Req/Block: Day 0 = 1, Day 10 = 2, Year 1 = 37, Year 300 = {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')}.
             </div>
           </div>
         </div>
@@ -1163,7 +1166,7 @@ export function BlockchainDashboardView({
       {/* Quick Tools Navigation */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-slate-900">HIMEX Apps &amp; Tools</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {quickTools.map(({ key, title, desc, Icon }) => (
             <button
               key={key}

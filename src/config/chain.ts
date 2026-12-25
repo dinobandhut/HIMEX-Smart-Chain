@@ -260,14 +260,21 @@ export const EMISSION_300Y_CONFIG = {
   totalEras: 100,
   decayPercentPerPeriod: 10,
   retentionFactor: 0.9,
-  geometricSum: '9.999734386011124125',
+  geometricSum: '9.999734386011127185',
   blockTimeSeconds: 12,
   blocksPerYear: 2_628_000,
   halvingIntervalBlocks: 7_884_000,
   totalBlocks300Y: 788_400_000,
+  totalSupplyHmx: 10_000_000_000,
+  // Target 10B 3-Pool Distribution: 3B Community RPC/Explorer + 4B Validator + 3B Mining
+  communityPoolCapHmx: 3_000_000_000,
+  validatorPoolCapHmx: 4_000_000_000,
+  miningPoolCapHmx: 3_000_000_000,
+  // Legacy alias kept for vault contract compatibility (Validator 4B pool)
   poolCapHmx: 4_000_000_000,
-  totalLockedCapHmx: 8_000_000_000,
+  totalLockedCapHmx: 10_000_000_000,
   treasuryReserveHmx: 2_000_000_000,
+  // Validator 4B pool exact emission values
   era0BudgetHmx: '400010624.841765695246904246',
   era0BlockRewardHmx: '50.737014820112340848',
   era0BlockRewardWei: '50737014820112340848',
@@ -275,9 +282,58 @@ export const EMISSION_300Y_CONFIG = {
   era99YearHmx: '3935.126579887128483053',
   era99DayHmx: '10.781168712019530091',
   era99BlockRewardHmx: '0.001497384543336045',
+  // Community RPC & Explorer (3B) / Mining (3B) exact emission values
+  pool3BEra0BudgetHmx: '300007968.631324',
+  pool3BEra0YearHmx: '100002656.21',
+  pool3BEra0DayHmx: '273979.88',
+  pool3BEra0BlockRewardHmx: '38.05276112',
+  pool3BEra99BudgetHmx: '8854.034805',
+  pool3BEra99YearHmx: '2951.344935',
+  pool3BEra99DayHmx: '8.085877',
+  pool3BEra99BlockRewardHmx: '0.00112304',
+  // Block Transaction Requirement (+1 every 10 days)
   txReqBase: 1,
   txReqStepDays: 10,
+  txReqYear1: 37,
+  txReqYear10: 366,
+  txReqYear100: 3_651,
   txReqYear300: 10_951,
+} as const;
+
+export function computePoolEmission(poolCapHmx: number, periodIndex: number) {
+  const n = Math.max(0, Math.min(EMISSION_300Y_CONFIG.totalEras - 1, Math.floor(periodIndex)));
+  const geomSum = (1 - Math.pow(EMISSION_300Y_CONFIG.retentionFactor, EMISSION_300Y_CONFIG.totalEras)) / (1 - EMISSION_300Y_CONFIG.retentionFactor);
+  const era0Budget = poolCapHmx / geomSum;
+  const budgetHmx = era0Budget * Math.pow(EMISSION_300Y_CONFIG.retentionFactor, n);
+  const perYearHmx = budgetHmx / EMISSION_300Y_CONFIG.halvingYears;
+  const perDayHmx = budgetHmx / (EMISSION_300Y_CONFIG.halvingYears * 365);
+  const perBlockHmx = budgetHmx / EMISSION_300Y_CONFIG.halvingIntervalBlocks;
+  const cumulativeBeforeHmx = era0Budget * ((1 - Math.pow(EMISSION_300Y_CONFIG.retentionFactor, n)) / (1 - EMISSION_300Y_CONFIG.retentionFactor));
+  const remainingAfterStartHmx = Math.max(0, poolCapHmx - cumulativeBeforeHmx);
+  return {
+    period: n,
+    yearsLabel: `Y${n * 3 + 1}–${(n + 1) * 3}`,
+    budgetHmx,
+    perYearHmx,
+    perDayHmx,
+    perBlockHmx,
+    remainingAfterStartHmx,
+  };
+}
+
+export function computeRequiredTxPerBlock(elapsedDays: number): number {
+  const safeDays = Math.max(0, Math.floor(Number.isFinite(elapsedDays) ? elapsedDays : 0));
+  return EMISSION_300Y_CONFIG.txReqBase + Math.floor(safeDays / EMISSION_300Y_CONFIG.txReqStepDays);
+}
+
+export const QUANTUM_SECURITY_CONFIG = {
+  signatureAlgorithm: 'ML-DSA-65 (NIST FIPS 204 / Dilithium3)',
+  kemAlgorithm: 'ML-KEM-768 (NIST FIPS 203 / Kyber768)',
+  hashBackupAlgorithm: 'SLH-DSA (NIST FIPS 205 / SPHINCS+)',
+  commitmentHash: 'Keccak-256 / SHA-3-256 (128-bit Grover resistant)',
+  publicKeyBytes: 1952,
+  secretKeyBytes: 4032,
+  signatureBytes: 3309,
 } as const;
 
 export const DEFAULT_EMISSION_VAULT_300Y_ADDRESS = '0x0000000000000000000000000000000000008101';

@@ -64,8 +64,8 @@ function formatHmx(wei: bigint, maxDecimals = 2): string {
   return num.toLocaleString('en-US', { maximumFractionDigits: maxDecimals });
 }
 
-function pctOfCap(wei: bigint): string {
-  const cap = BigInt(EMISSION_300Y_CONFIG.poolCapHmx) * 10n ** 18n;
+function pctOfCap(wei: bigint, capHmx: number = EMISSION_300Y_CONFIG.poolCapHmx): string {
+  const cap = BigInt(capHmx) * 10n ** 18n;
   if (cap === 0n) return '0.00';
   const bps = (wei * 10000n) / cap;
   return (Number(bps) / 100).toFixed(2);
@@ -139,7 +139,7 @@ export function EmissionVault300YCard({
   );
   const [miningTargetInput, setMiningTargetInput] = useState<string>(DEFAULT_MINER_ADDRESS);
   const [fundValidatorAmount, setFundValidatorAmount] = useState<string>('4000000000');
-  const [fundMiningAmount, setFundMiningAmount] = useState<string>('4000000000');
+  const [fundMiningAmount, setFundMiningAmount] = useState<string>('3000000000');
 
   const [simValidators, setSimValidators] = useState<string>(String(Math.max(4, activeValidatorCount || 4)));
   const [simMiners, setSimMiners] = useState<string>('100');
@@ -300,7 +300,7 @@ export function EmissionVault300YCard({
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
       const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
-      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (4B)';
+      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (3B target)';
       setMsg({ type: 'info', text: `Confirm locking ${rawAmount} HMX into ${poolLabel}...` });
       const tx =
         pool === POOL_VALIDATOR
@@ -334,7 +334,7 @@ export function EmissionVault300YCard({
       const signer = await ensureSigner();
       const gasPrice = await getEffectiveGasPriceWei();
       const vault = new Contract(vaultAddr.trim(), HIMEX_EMISSION_VAULT_300Y_ABI as InterfaceAbi, signer);
-      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (4B)';
+      const poolLabel = pool === POOL_VALIDATOR ? 'Validator Pool (4B)' : 'Mining Pool (3B target)';
       setMsg({ type: 'info', text: `Confirm binding ${poolLabel} to ${shortHash(rawTarget, 8, 6)}...` });
       const tx = await vault.bindInitialTarget(pool, rawTarget, { gasPrice });
       await tx.wait();
@@ -388,8 +388,8 @@ export function EmissionVault300YCard({
       minEra: mEra,
       perValBlock: vRow.blockRewardHmx / valCount,
       perValDay: vRow.dailyHmx / valCount,
-      perMinBlock: mRow.blockRewardHmx / minCount,
-      perMinDay: mRow.dailyHmx / minCount,
+      perMinBlock: (mRow.blockRewardHmx * 0.75) / minCount,
+      perMinDay: (mRow.dailyHmx * 0.75) / minCount,
     };
   }, [simValidators, simMiners, validatorPool?.era, miningPool?.era]);
 
@@ -400,7 +400,10 @@ export function EmissionVault300YCard({
     amountValue: string,
     setAmountValue: (v: string) => void
   ) => {
-    const pct = snapshot ? pctOfCap(snapshot.fundedWei) : '0.00';
+    const capHmx = poolId === POOL_VALIDATOR
+      ? EMISSION_300Y_CONFIG.validatorPoolCapHmx
+      : EMISSION_300Y_CONFIG.miningPoolCapHmx;
+    const pct = snapshot ? pctOfCap(snapshot.fundedWei, capHmx) : '0.00';
     const displayEra = snapshot ? Math.min(99, snapshot.era) : 0;
     const eraRow = computeEraRow(displayEra);
     return (
@@ -409,9 +412,9 @@ export function EmissionVault300YCard({
           <div>
             <div className="text-xs font-semibold text-slate-900">{title}</div>
             <div className="text-[11px] text-slate-500">
-              4B Cap · Period #{displayEra} ({eraRow.yearsLabel}) ·{' '}
+              {poolId === POOL_VALIDATOR ? '4B Cap' : '3B Target (4B Live Vault)'} · Period #{displayEra} ({eraRow.yearsLabel}) ·{' '}
               <span className="font-mono font-medium text-slate-700">
-                {eraRow.blockRewardHmx.toFixed(4)} HMX / 12s block
+                {(poolId === POOL_VALIDATOR ? eraRow.blockRewardHmx : eraRow.blockRewardHmx * 0.75).toFixed(4)} HMX / 12s block
               </span>
             </div>
           </div>
@@ -527,10 +530,10 @@ export function EmissionVault300YCard({
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              300-Year Emission Vault (12s Block · -10% / 3Y · 4B + 4B)
+              300-Year Emission Vault (3B Community + 4B Validator + 3B Mining = 10B)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Fixed 4B HMX for PoS Validators + 4B HMX for PoW Mining over 300 years (100 periods of 3 years, 788.4M blocks @ 12s). Formula: R(n) = R₀ × 0.90ⁿ (−10% every 3 years). Transactions required per block: starts at {EMISSION_300Y_CONFIG.txReqBase} tx and rises +1 every {EMISSION_300Y_CONFIG.txReqStepDays} days (Year 300: {EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')} txs/block).
+              3-Pool 300Y Target: 3B Community RPC &amp; Explorer + 4B Validator + 3B Mining = 10B HMX (100 periods of 3 years, −10%/3Y, 788.4M blocks @ 12s). Note: live deployed Genesis Vault <span className="font-mono">0x...8101</span> currently enforces 4B+4B on-chain until upgraded to <span className="font-mono">HimexEmissionVault300Y_3Pool.sol</span>.
             </p>
           </div>
         </div>
@@ -652,7 +655,7 @@ export function EmissionVault300YCard({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-slate-500">
-              Outside Vault: 2B HMX (20% Treasury) · No early owner withdraw · Permissionless release()
+              3-Pool Target: 3B Community + 4B Validator + 3B Mining = 10B HMX · No early owner withdraw · Permissionless release()
             </span>
             {!walletAccount ? (
               <button
@@ -687,8 +690,28 @@ export function EmissionVault300YCard({
         </div>
       )}
 
-      {/* Two Pool Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Three Pool Cards (3B Community + 4B Validator + 3B Mining = 10B HMX) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="p-4 rounded-lg bg-teal-50/40 border border-teal-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">Community RPC &amp; Explorer (3B HMX)</div>
+              <div className="text-[11px] text-slate-500">
+                3B Cap · Period #0 (Y1–Y3) ·{' '}
+                <span className="font-mono font-medium text-teal-800">
+                  {Number(EMISSION_300Y_CONFIG.pool3BEra0BlockRewardHmx).toFixed(4)} HMX / 12s block
+                </span>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono font-semibold text-teal-800">30%</span>
+          </div>
+          <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div className="h-full bg-teal-700" style={{ width: '30%' }} />
+          </div>
+          <div className="text-[11px] text-slate-600 leading-relaxed">
+            Reserved strictly for external operators (Public RPC, Explorer, Full Node, Backup &amp; Archive Node — NOT owner server). Tracked in <span className="font-medium text-slate-900">Community Infrastructure</span> and enforced on-chain in <span className="font-mono">HimexEmissionVault300Y_3Pool.sol</span>.
+          </div>
+        </div>
         {renderPoolCard(
           'PoS Validator Pool (4B HMX)',
           POOL_VALIDATOR,
@@ -697,7 +720,7 @@ export function EmissionVault300YCard({
           setFundValidatorAmount
         )}
         {renderPoolCard(
-          'PoW Mining Pool (4B HMX)',
+          'PoW Mining Pool (3B HMX)',
           POOL_MINING,
           miningPool,
           fundMiningAmount,
@@ -756,7 +779,7 @@ export function EmissionVault300YCard({
           onClick={() => setShowSchedule((prev) => !prev)}
           className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100"
         >
-          <span>300-Year Emission Schedule (R(n) = R₀ × 0.90ⁿ · -10% every 3Y · 100 Periods)</span>
+          <span>300-Year Emission Schedule — 3B Community · 4B Validator · 3B Mining (−10%/3Y · 100 Periods)</span>
           {showSchedule ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
         {showSchedule && (
@@ -766,9 +789,10 @@ export function EmissionVault300YCard({
                 <tr>
                   <th className="px-3 py-2 font-medium">Period</th>
                   <th className="px-3 py-2 font-medium">Years</th>
-                  <th className="px-3 py-2 font-medium text-right">3Y Budget (HMX)</th>
-                  <th className="px-3 py-2 font-medium text-right">Daily Pool (HMX)</th>
-                  <th className="px-3 py-2 font-medium text-right">Per 12s Block</th>
+                  <th className="px-3 py-2 font-medium text-right">3B Pool (3Y)</th>
+                  <th className="px-3 py-2 font-medium text-right">4B Pool (3Y)</th>
+                  <th className="px-3 py-2 font-medium text-right">3B / 12s Block</th>
+                  <th className="px-3 py-2 font-medium text-right">4B / 12s Block</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
@@ -776,18 +800,17 @@ export function EmissionVault300YCard({
                   <tr key={row.era} className="hover:bg-slate-50">
                     <td className="px-3 py-1.5 text-slate-600">#{row.era}</td>
                     <td className="px-3 py-1.5 text-slate-800">{row.yearsLabel}</td>
-                    <td className="px-3 py-1.5 text-right text-slate-900">
-                      {row.budgetHmx >= 0.01
-                        ? row.budgetHmx.toLocaleString('en-US', { maximumFractionDigits: 2 })
-                        : '< 0.01'}
+                    <td className="px-3 py-1.5 text-right text-teal-800">
+                      {(row.budgetHmx * 0.75).toLocaleString('en-US', { maximumFractionDigits: 2 })}
                     </td>
-                    <td className="px-3 py-1.5 text-right text-slate-700">
-                      {row.dailyHmx >= 0.01
-                        ? row.dailyHmx.toLocaleString('en-US', { maximumFractionDigits: 2 })
-                        : '< 0.01'}
+                    <td className="px-3 py-1.5 text-right text-slate-900">
+                      {row.budgetHmx.toLocaleString('en-US', { maximumFractionDigits: 2 })}
                     </td>
                     <td className="px-3 py-1.5 text-right font-semibold text-teal-700">
-                      {row.blockRewardHmx >= 0.000001 ? row.blockRewardHmx.toFixed(6) : '< 0.000001'}
+                      {(row.blockRewardHmx * 0.75).toFixed(6)}
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-semibold text-slate-900">
+                      {row.blockRewardHmx.toFixed(6)}
                     </td>
                   </tr>
                 ))}

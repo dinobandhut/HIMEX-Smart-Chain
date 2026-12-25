@@ -197,8 +197,8 @@ export function MiningView({
   const statsRef = useRef<MiningPoolStats | null>(null);
   const startWorkersRef = useRef<((pool: MiningPoolStats) => void) | null>(null);
 
-  // Deploy & Fund form state (300-Year, 12s-block, 3-year-halving 4B HMX schedule)
-  const [deployReward, setDeployReward] = useState<string>(EMISSION_300Y_CONFIG.era0BlockRewardHmx);
+  // Deploy & Fund form state (300-Year, 12s-block, -10%/3Y 3B Mining Pool = 38.05276112 HMX/block Period 0)
+  const [deployReward, setDeployReward] = useState<string>(EMISSION_300Y_CONFIG.pool3BEra0BlockRewardHmx);
   const [deployHalving, setDeployHalving] = useState<string>(String(EMISSION_300Y_CONFIG.halvingIntervalBlocks));
   const [deployTargetTime, setDeployTargetTime] = useState<string>(String(EMISSION_300Y_CONFIG.blockTimeSeconds));
   const [deployPreset, setDeployPreset] = useState<'easy' | 'medium' | 'hard'>('easy');
@@ -2129,13 +2129,13 @@ class HimexMobileNodeMiner(
               <button
                 type="button"
                 onClick={() => {
-                  setDeployReward(EMISSION_300Y_CONFIG.era0BlockRewardHmx);
+                  setDeployReward(EMISSION_300Y_CONFIG.pool3BEra0BlockRewardHmx);
                   setDeployHalving(String(EMISSION_300Y_CONFIG.halvingIntervalBlocks));
                   setDeployTargetTime(String(EMISSION_300Y_CONFIG.blockTimeSeconds));
                 }}
                 className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded whitespace-nowrap"
               >
-                300Y · 12s · -10%/3Y Preset
+                3B Mining · 300Y (-10%/3Y) Preset
               </button>
             </div>
 
@@ -2427,12 +2427,12 @@ class HimexMobileNodeMiner(
                               type="button"
                               disabled={!stats.supportsEditing}
                               onClick={() => {
-                                setEditInitialReward(EMISSION_300Y_CONFIG.era0BlockRewardHmx);
+                                setEditInitialReward(EMISSION_300Y_CONFIG.pool3BEra0BlockRewardHmx);
                                 setEditHalvingInterval(String(EMISSION_300Y_CONFIG.halvingIntervalBlocks));
                               }}
                               className="px-2.5 py-1.5 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 disabled:opacity-50 border border-teal-200 rounded-md whitespace-nowrap"
                             >
-                              Fill 300Y / -10% per 3Y (12s)
+                              Fill 3B Mining / -10% per 3Y (12s)
                             </button>
                             <button
                               type="submit"

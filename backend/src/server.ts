@@ -13,6 +13,7 @@ import { getUpstreamHealthSummary } from './rpc/gethClient';
 import { createExplorerRouter } from './api/routes';
 import { createMiningRouter } from './api/miningRoutes';
 import { createAdminRouter } from './api/adminRoutes';
+import { startCommunityNodeMonitor, stopCommunityNodeMonitor } from './config/communityInfra';
 
 function isLoopbackIp(ip: string | undefined): boolean {
   if (!ip) return false;
@@ -41,7 +42,7 @@ async function bootstrap(): Promise<void> {
   app.use(
     cors({
       origin: env.CORS_ORIGIN === '*' ? '*' : env.CORS_ORIGIN.split(',').map((s) => s.trim()),
-      methods: ['GET', 'POST', 'OPTIONS'],
+      methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'x-wallet-address'],
     })
   );
@@ -92,9 +93,17 @@ async function bootstrap(): Promise<void> {
   });
 
   await indexer.start();
+  if (env.COMMUNITY_PROBE_ENABLED) {
+    startCommunityNodeMonitor({
+      expectedChainId: env.CHAIN_ID,
+      intervalMs: env.COMMUNITY_PROBE_INTERVAL_MS,
+      referenceAddress: env.OWNER_ADDRESS,
+    });
+  }
 
   const shutdown = async () => {
     console.log('[server] Graceful shutdown initiated...');
+    stopCommunityNodeMonitor();
     indexer.stop();
     server.close(async () => {
       await pool.end();
