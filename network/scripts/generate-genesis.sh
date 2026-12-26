@@ -186,7 +186,11 @@ echo "Validating mathematical supply, bytecode & storage security invariants..."
 node "${SCRIPT_DIR}/verify-genesis-supply.mjs"
 
 if [[ -f "${MNEMONIC_YAML}" ]] && command -v docker >/dev/null 2>&1; then
-  echo "Generating Lighthouse genesis.ssz using ${GENESIS_GEN_IMAGE}..."
+  echo "Generating Lighthouse genesis.ssz (0x01 auto-withdrawal credentials) using ${GENESIS_GEN_IMAGE}..."
+  WD_LINE="$(grep -E '^\s*wd_address:' "${MNEMONIC_YAML}" | head -n 1 || true)"
+  if [[ -n "${WD_LINE}" ]]; then
+    echo "Genesis mnemonic withdrawal config: ${WD_LINE} (prefix 0x01)"
+  fi
   docker run --rm \
     -u "$(id -u):$(id -g)" \
     -v "${EXEC_DIR}:/exec:ro" \
@@ -208,17 +212,33 @@ if [[ -f "${MNEMONIC_YAML}" ]] && command -v docker >/dev/null 2>&1; then
           --mnemonics /tmp/mnemonics.yaml \
           --state-output /consensus/genesis.ssz
       elif command -v eth2-testnet-genesis >/dev/null 2>&1; then
-        exec eth2-testnet-genesis deneb \
-          --config /consensus/config.yaml \
-          --eth1-config /exec/genesis.json \
-          --preset-phase0 mainnet \
-          --preset-altair mainnet \
-          --preset-bellatrix mainnet \
-          --preset-capella mainnet \
-          --preset-deneb mainnet \
-          --mnemonics /tmp/mnemonics.yaml \
-          --tranches-dir /tmp/tranches \
-          --state-output /consensus/genesis.ssz
+        WD_ADDR=$(grep -E "wd_address:" /tmp/mnemonics.yaml | head -n 1 | sed -E "s/.*wd_address:[[:space:]]*\"?([^\"[:space:]]+)\"?.*/\1/")
+        if [ -n "${WD_ADDR}" ]; then
+          exec eth2-testnet-genesis deneb \
+            --config /consensus/config.yaml \
+            --eth1-config /exec/genesis.json \
+            --preset-phase0 mainnet \
+            --preset-altair mainnet \
+            --preset-bellatrix mainnet \
+            --preset-capella mainnet \
+            --preset-deneb mainnet \
+            --mnemonics /tmp/mnemonics.yaml \
+            --eth1-withdrawal-address "${WD_ADDR}" \
+            --tranches-dir /tmp/tranches \
+            --state-output /consensus/genesis.ssz
+        else
+          exec eth2-testnet-genesis deneb \
+            --config /consensus/config.yaml \
+            --eth1-config /exec/genesis.json \
+            --preset-phase0 mainnet \
+            --preset-altair mainnet \
+            --preset-bellatrix mainnet \
+            --preset-capella mainnet \
+            --preset-deneb mainnet \
+            --mnemonics /tmp/mnemonics.yaml \
+            --tranches-dir /tmp/tranches \
+            --state-output /consensus/genesis.ssz
+        fi
       else
         echo "ERROR: No consensus genesis generator binary found in container" >&2
         exit 1
@@ -226,7 +246,7 @@ if [[ -f "${MNEMONIC_YAML}" ]] && command -v docker >/dev/null 2>&1; then
     '
 
   rm -f "${MNEMONIC_YAML}"
-  echo "Generated ${CONSENSUS_DIR}/genesis.ssz and wiped ephemeral mnemonic yaml."
+  echo "Generated ${CONSENSUS_DIR}/genesis.ssz with 0x01 execution withdrawals and wiped ephemeral mnemonic yaml."
 else
   echo "NOTICE: ${MNEMONIC_YAML} not found (or Docker unavailable)."
   echo "Run ./network/scripts/generate-validator-keys.sh first, then re-run generate-genesis.sh."

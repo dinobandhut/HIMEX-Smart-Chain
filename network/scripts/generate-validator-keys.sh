@@ -19,12 +19,21 @@ fi
 GENESIS_GEN_IMAGE="${GENESIS_GEN_IMAGE:-ethpandaops/ethereum-genesis-generator:master}"
 OUTPUT_DIR="${VALIDATOR_KEYS_DIR:-${ROOT_DIR}/data/validator_keys}"
 VALIDATOR_COUNT="${GENESIS_VALIDATOR_COUNT:-4}"
-WITHDRAWAL_ADDRESS="${TATA_VALIDATOR_OPS_ADDR:-0x7a7a000000000000000000000000000000000005}"
+VALIDATOR_STAKE_TATA="${VALIDATOR_STAKE_TATA:-32}"
+VALIDATOR_STAKE_GWEI="$(( VALIDATOR_STAKE_TATA * 1000000000 ))"
+WITHDRAWAL_ADDRESS="${HIMEX_WITHDRAWAL_ADDRESS:-${HIMEX_VALIDATOR_OPS_ADDR:-${TATA_VALIDATOR_OPS_ADDR:-${HIMEX_OWNER_ADDRESS:-0x3f48248ffe235a5205d1d781fb6c852c71fc1556}}}}"
 
 if [[ ! "${WITHDRAWAL_ADDRESS}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
-  echo "ERROR: Invalid TATA_VALIDATOR_OPS_ADDR format: ${WITHDRAWAL_ADDRESS}" >&2
+  echo "ERROR: Invalid withdrawal address format: ${WITHDRAWAL_ADDRESS}" >&2
   exit 1
 fi
+LOWER_WD="$(echo "${WITHDRAWAL_ADDRESS}" | tr '[:upper:]' '[:lower:]')"
+if [[ "${LOWER_WD}" == "0x0000000000000000000000000000000000000000" || "${LOWER_WD}" == "0x7a7a000000000000000000000000000000000005" ]]; then
+  echo "ERROR: Refusing to bind 0x01 withdrawals to zero/dummy placeholder address: ${WITHDRAWAL_ADDRESS}" >&2
+  echo "Set HIMEX_VALIDATOR_OPS_ADDR (or HIMEX_WITHDRAWAL_ADDRESS) in .env to a real wallet you control." >&2
+  exit 1
+fi
+echo "Using 0x01 execution withdrawal address: ${WITHDRAWAL_ADDRESS} (stake: ${VALIDATOR_STAKE_TATA} HMX/validator)"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "ERROR: Docker is required to run eth2-val-tools." >&2
@@ -72,8 +81,13 @@ find "${OUTPUT_DIR}/secrets" -type f -exec chmod 600 {} +
 
 cat > "${OUTPUT_DIR}/.genesis_mnemonic.yaml" <<EOF
 - mnemonic: "${MNEMONIC}"
+  start: 0
   count: ${VALIDATOR_COUNT}
+  balance: ${VALIDATOR_STAKE_GWEI}
+  wd_address: "${WITHDRAWAL_ADDRESS}"
+  wd_prefix: "0x01"
 EOF
 chmod 600 "${OUTPUT_DIR}/.genesis_mnemonic.yaml"
 
 echo "Encrypted EIP-2335 validator keystores & secrets ready in ${OUTPUT_DIR}/{keys,secrets}"
+echo "Configured 0x01 automatic execution withdrawals -> ${WITHDRAWAL_ADDRESS}"
