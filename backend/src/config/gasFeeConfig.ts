@@ -3,7 +3,7 @@ import { query } from '../db/pool';
 
 export const STANDARD_TRANSFER_GAS_LIMIT = 21_000n;
 export const DEFAULT_TRANSFER_FEE_USDT = '0.25';
-export const DEFAULT_HMX_PRICE_USDT = '0.01';
+export const DEFAULT_HMX_PRICE_USDT = '0.001';
 
 export interface GasFeeConfigSnapshot {
   transferFeeUsdt: string;

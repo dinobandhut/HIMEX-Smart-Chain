@@ -424,7 +424,7 @@ interface PublicValidatorItem {
   createdAt: number;
 }
 
-const DEFAULT_LIVE_HMX_PRICE_USD = '1.45';
+const DEFAULT_LIVE_HMX_PRICE_USD = '0.001';
 const DEFAULT_PUBLIC_UNBONDING_SECONDS = 7 * 86400;
 
 function parseUsd8(raw: string): bigint {

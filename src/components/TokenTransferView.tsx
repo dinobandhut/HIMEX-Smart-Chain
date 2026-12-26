@@ -121,7 +121,7 @@ export function TokenTransferView({
   // Gas fee configuration (default $0.25 USDT, editable by Owner Wallet)
   const [gasConfig, setGasConfig] = useState<GasFeeConfig | null>(null);
   const [editFeeUsdt, setEditFeeUsdt] = useState('0.25');
-  const [editHmxPriceUsdt, setEditHmxPriceUsdt] = useState('0.01');
+  const [editHmxPriceUsdt, setEditHmxPriceUsdt] = useState('0.001');
   const [savingGasFee, setSavingGasFee] = useState(false);
   const [gasEditStatus, setGasEditStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -771,14 +771,14 @@ export function TokenTransferView({
                   </div>
                   <div className="font-mono text-[11px] text-slate-600 tabular-nums">
                     ≈{' '}
-                    {Number(gasConfig?.estimatedTransferFeeHmx ?? '25').toLocaleString(undefined, {
+                    {Number(gasConfig?.estimatedTransferFeeHmx ?? '0.000021').toLocaleString(undefined, {
                       maximumFractionDigits: 6,
                     })}{' '}
                     HMX ·{' '}
-                    {Number(gasConfig?.configuredGasPriceGwei ?? '1190476').toLocaleString(undefined, {
+                    {Number(gasConfig?.configuredGasPriceGwei ?? '1').toLocaleString(undefined, {
                       maximumFractionDigits: 2,
                     })}{' '}
-                    Gwei (1 HMX = ${gasConfig?.hmxPriceUsdt ?? '0.01'})
+                    Gwei (1 HMX = ${gasConfig?.hmxPriceUsdt ?? '0.001'})
                   </div>
                 </div>
 
@@ -925,7 +925,7 @@ export function TokenTransferView({
                     className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
                   />
                   <div className="mt-1.5 flex flex-wrap gap-1">
-                    {['0.01', '0.05', '0.10', '0.50', '1.00'].map((preset) => (
+                    {['0.001', '0.005', '0.01', '0.05', '0.10', '1.00'].map((preset) => (
                       <button
                         key={preset}
                         type="button"

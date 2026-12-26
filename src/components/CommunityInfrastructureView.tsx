@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Gavel,
   HardDrive,
   KeyRound,
   Lock,
@@ -36,8 +37,9 @@ import {
   TataExplorerClient,
 } from '../services/explorerClient';
 import { shortHash } from './Formatters';
+import { GovernanceEip1559Card } from './GovernanceEip1559Card';
 
-type InfraTab = 'overview' | 'connect' | 'quantum';
+type InfraTab = 'overview' | 'connect' | 'governance' | 'quantum';
 
 interface CommunityInfrastructureViewProps {
   client: TataExplorerClient;
@@ -717,6 +719,7 @@ export function CommunityInfrastructureView({
           [
             ['overview', 'Overview & 300Y Pools', Activity],
             ['connect', 'Connect & Register Node', HardDrive],
+            ['governance', 'Governance, Fees & Server', Gavel],
             ['quantum', 'Quantum Security Shield', ShieldCheck],
           ] as const
         ).map(([key, label, Icon]) => (
@@ -1676,6 +1679,20 @@ export function CommunityInfrastructureView({
             </section>
           </div>
         </div>
+      )}
+
+      {/* TAB 4: GOVERNANCE, EIP-1559 FEES & VPS SERVER SETUP */}
+      {activeTab === 'governance' && (
+        <GovernanceEip1559Card
+          client={client}
+          walletAccount={walletAccount}
+          activeProvider={activeProvider}
+          isReadOnly={isReadOnly}
+          isTataNetwork={isTataNetwork}
+          isChainOwner={isChainOwner}
+          onOpenWalletModal={onOpenWalletModal}
+          onSwitchToTataChain={onSwitchToTataChain}
+        />
       )}
     </div>
   );

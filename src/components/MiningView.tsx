@@ -203,7 +203,7 @@ export function MiningView({
   const [deployTargetTime, setDeployTargetTime] = useState<string>(String(EMISSION_300Y_CONFIG.blockTimeSeconds));
   const [deployPreset, setDeployPreset] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [deployInitialFund, setDeployInitialFund] = useState('1000000');
-  const [deployBasePriceUsd, setDeployBasePriceUsd] = useState('0.01');
+  const [deployBasePriceUsd, setDeployBasePriceUsd] = useState('0.001');
   const [deploying, setDeploying] = useState(false);
   const [deployStatus, setDeployStatus] = useState<{
     type: 'info' | 'success' | 'error';
@@ -214,7 +214,7 @@ export function MiningView({
   // Add funding & admin edit state
   const [fundAmount, setFundAmount] = useState('100000');
   const [funding, setFunding] = useState(false);
-  const [newCoinPriceUsd, setNewCoinPriceUsd] = useState('0.01');
+  const [newCoinPriceUsd, setNewCoinPriceUsd] = useState('0.001');
   const [updatingPrice, setUpdatingPrice] = useState(false);
   const [editInitialReward, setEditInitialReward] = useState('50');
   const [editHalvingInterval, setEditHalvingInterval] = useState('10000');
@@ -222,7 +222,7 @@ export function MiningView({
   const [editTargetBlockTime, setEditTargetBlockTime] = useState('20');
   const [editDifficultyPreset, setEditDifficultyPreset] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [savingDifficulty, setSavingDifficulty] = useState(false);
-  const [editRefPriceUsd, setEditRefPriceUsd] = useState('0.01');
+  const [editRefPriceUsd, setEditRefPriceUsd] = useState('0.001');
   const [savingRefPrice, setSavingRefPrice] = useState(false);
   const [editOracleAddr, setEditOracleAddr] = useState('');
   const [savingOracle, setSavingOracle] = useState(false);
@@ -2240,7 +2240,7 @@ class HimexMobileNodeMiner(
               </div>
               <div className="text-slate-600">
                 If coin price rises above{' '}
-                <span className="font-mono font-semibold text-slate-900">${deployBasePriceUsd || '0.01'}</span>: 2× price →{' '}
+                <span className="font-mono font-semibold text-slate-900">${deployBasePriceUsd || '0.001'}</span>: 2× price →{' '}
                 <span className="font-mono">{Number(deployReward || 0) / 2} HMX</span> · 5× price →{' '}
                 <span className="font-mono">{Number(deployReward || 0) / 5} HMX</span> · 10× price →{' '}
                 <span className="font-mono">{Number(deployReward || 0) / 10} HMX</span>.
@@ -2368,7 +2368,7 @@ class HimexMobileNodeMiner(
                         </button>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {['0.01', '0.02', '0.05', '0.10', '1.00'].map((p) => (
+                        {['0.001', '0.005', '0.01', '0.05', '0.10', '1.00'].map((p) => (
                           <button
                             key={p}
                             type="button"

@@ -980,12 +980,12 @@ export class TataExplorerClient {
     } catch {
       const provider = this.getRpcProvider();
       const feeData = await provider.getFeeData().catch(() => null);
-      const defaultGasPriceWei = 1_190_476_190_476_190n; // $0.25 USDT at $0.01/HMX for 21,000 gas
+      const defaultGasPriceWei = 1_000_000_000n; // 1 Gwei EIP-1559 base fee (0.000021 HMX / 21k transfer)
       const upstreamWei = feeData?.gasPrice ?? defaultGasPriceWei;
-      const effectiveWei = defaultGasPriceWei > upstreamWei ? defaultGasPriceWei : upstreamWei;
+      const effectiveWei = upstreamWei > 0n ? upstreamWei : defaultGasPriceWei;
       return {
         transferFeeUsdt: '0.25',
-        hmxPriceUsdt: '0.01',
+        hmxPriceUsdt: '0.001',
         transferGasLimit: 21_000,
         configuredGasPriceWei: defaultGasPriceWei.toString(10),
         configuredGasPriceGwei: formatUnits(defaultGasPriceWei, 'gwei'),

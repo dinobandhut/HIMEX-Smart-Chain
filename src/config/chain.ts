@@ -366,3 +366,42 @@ export function saveEmissionVault300YAddress(address: string): void {
     window.localStorage.removeItem(STORAGE_EMISSION_VAULT_300Y_KEY);
   }
 }
+
+export const DEFAULT_HMX_REFERENCE_PRICE_USD = '0.001';
+export const DEFAULT_HMX_LAUNCH_FDV_USD = 10_000_000; // 10B HMX * $0.001
+
+export const EIP1559_FEE_CONFIG = {
+  client: 'go-ethereum (unmodified v1.14.12 · Cancun)',
+  standard: 'EIP-1559 (Base Fee Burned + Priority Tip to Validator)',
+  initialBaseFeeGwei: '1',
+  initialBaseFeeWei: '1000000000',
+  standardTransferGas: 21_000,
+  estimatedTransferFeeHmx: '0.000021',
+  baseFeeRule: 'Automatically burned every block (reduces supply over time)',
+  priorityTipRule: 'Paid directly to Validator --suggested-fee-recipient',
+} as const;
+
+const STORAGE_GOVERNANCE_ADDRESS_KEY = 'himex_governance_timelock_address';
+
+export function getSavedGovernanceAddress(): string {
+  const envAddr = (import.meta.env.VITE_HIMEX_GOVERNANCE_ADDRESS as string | undefined)?.trim() || '';
+  if (typeof window === 'undefined') return envAddr;
+  const params = new URLSearchParams(window.location.search);
+  const queryAddr = params.get('governance')?.trim() || '';
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+    window.localStorage.setItem(STORAGE_GOVERNANCE_ADDRESS_KEY, queryAddr);
+    return queryAddr;
+  }
+  return window.localStorage.getItem(STORAGE_GOVERNANCE_ADDRESS_KEY)?.trim() || envAddr;
+}
+
+export function saveGovernanceAddress(address: string): void {
+  if (typeof window === 'undefined') return;
+  const trimmed = address.trim();
+  if (trimmed) {
+    window.localStorage.setItem(STORAGE_GOVERNANCE_ADDRESS_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(STORAGE_GOVERNANCE_ADDRESS_KEY);
+  }
+}
+
