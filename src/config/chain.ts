@@ -161,7 +161,7 @@ export function saveWalletConnectProjectId(projectId: string): void {
   }
 }
 
-export const DEFAULT_MINER_ADDRESS = '0xb4b1191fbbd4184d86053a171848ca401e892c60';
+export const DEFAULT_MINER_ADDRESS = '0x27Dd813390dAB67723298F267105c8e78eABe7ed';
 
 export function getSavedMinerAddress(): string {
   const envAddr = (import.meta.env.VITE_TATA_MINER_ADDRESS as string | undefined)?.trim() || '';
@@ -185,7 +185,7 @@ export function saveMinerAddress(address: string): void {
   }
 }
 
-export const DEFAULT_VALIDATOR_MANAGER_ADDRESS = '0x3b15FB9CD0Debef21c76008143322324D8dFa91B';
+export const DEFAULT_VALIDATOR_MANAGER_ADDRESS = '0x4db6c8d78328af3a391131b54428d36d7138de7b';
 const STORAGE_VALIDATOR_MANAGER_KEY = 'tataservice_validator_manager_address';
 
 export function getSavedValidatorManagerAddress(): string {
@@ -204,7 +204,7 @@ export function saveValidatorManagerAddress(address: string): void {
   }
 }
 
-export const DEFAULT_DELEGATION_ADDRESS = '0xc5b708fAF468eCFB7De380F4ae5DB112065FfB7a';
+export const DEFAULT_DELEGATION_ADDRESS = '0xD12d504A354B19EF4ED51F1af7B3D4cba9B13438';
 const STORAGE_DELEGATION_CONTRACT_KEY = 'tataservice_delegation_contract_address';
 
 export function getSavedDelegationAddress(): string {
@@ -229,19 +229,23 @@ export function saveDelegationAddress(address: string): void {
   }
 }
 
+export const DEFAULT_DEPOSIT_CONTRACT_ADDRESS = '0x9b70c419c325Bb9291046bbC0A077B31dE9924c8';
+export const DEFAULT_QUANTUM_SHIELD_ADDRESS = '0x8861844904062e3c25db9a0bdaedd91c039bf7c8';
+export const DEFAULT_WHMX_ADDRESS = '0x3f6208bf4649cd73fec075c6e8d2de0085f93a5e';
+export const DEFAULT_PUBLIC_VALIDATOR_ADDRESS = '0xB4b1191FBbD4184D86053a171848CA401e892C60';
 export const PUBLIC_VALIDATOR_REQUIRED_USDT = 5500;
 const STORAGE_PUBLIC_VALIDATOR_KEY = 'himex_public_validator_registry_address';
 
 export function getSavedPublicValidatorAddress(): string {
   const envAddr = (import.meta.env.VITE_HIMEX_PUBLIC_VALIDATOR_ADDRESS as string | undefined)?.trim() || '';
-  if (typeof window === 'undefined') return envAddr;
+  if (typeof window === 'undefined') return envAddr || DEFAULT_PUBLIC_VALIDATOR_ADDRESS;
   const params = new URLSearchParams(window.location.search);
   const queryAddr = params.get('publicValidator')?.trim() || '';
   if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
     window.localStorage.setItem(STORAGE_PUBLIC_VALIDATOR_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_PUBLIC_VALIDATOR_KEY)?.trim() || envAddr;
+  return window.localStorage.getItem(STORAGE_PUBLIC_VALIDATOR_KEY)?.trim() || envAddr || DEFAULT_PUBLIC_VALIDATOR_ADDRESS;
 }
 
 export function savePublicValidatorAddress(address: string): void {
