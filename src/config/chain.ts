@@ -163,6 +163,14 @@ export function saveWalletConnectProjectId(projectId: string): void {
 
 export const DEFAULT_MINER_ADDRESS = '0x27Dd813390dAB67723298F267105c8e78eABe7ed';
 
+const STALE_MINER_ADDRESSES = new Set([
+  '0xb4b1191fbbd4184d86053a171848ca401e892c60', // now HimexPublicValidatorRegistry on live chain
+]);
+
+const STALE_DELEGATION_ADDRESSES = new Set([
+  '0xc5b708faf468ecfb7de380f4ae5db112065ffb7a', // previous chain deployment (no code on current genesis)
+]);
+
 export function getSavedMinerAddress(): string {
   const envAddr = (import.meta.env.VITE_TATA_MINER_ADDRESS as string | undefined)?.trim() || '';
   if (typeof window === 'undefined') return envAddr || DEFAULT_MINER_ADDRESS;
@@ -172,7 +180,12 @@ export function getSavedMinerAddress(): string {
     window.localStorage.setItem(STORAGE_MINER_ADDRESS_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_MINER_ADDRESS_KEY)?.trim() || envAddr || DEFAULT_MINER_ADDRESS;
+  const saved = window.localStorage.getItem(STORAGE_MINER_ADDRESS_KEY)?.trim() || '';
+  if (saved && STALE_MINER_ADDRESSES.has(saved.toLowerCase())) {
+    window.localStorage.removeItem(STORAGE_MINER_ADDRESS_KEY);
+    return envAddr || DEFAULT_MINER_ADDRESS;
+  }
+  return saved || envAddr || DEFAULT_MINER_ADDRESS;
 }
 
 export function saveMinerAddress(address: string): void {
@@ -216,7 +229,12 @@ export function getSavedDelegationAddress(): string {
     window.localStorage.setItem(STORAGE_DELEGATION_CONTRACT_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_DELEGATION_CONTRACT_KEY)?.trim() || envAddr || DEFAULT_DELEGATION_ADDRESS;
+  const saved = window.localStorage.getItem(STORAGE_DELEGATION_CONTRACT_KEY)?.trim() || '';
+  if (saved && STALE_DELEGATION_ADDRESSES.has(saved.toLowerCase())) {
+    window.localStorage.removeItem(STORAGE_DELEGATION_CONTRACT_KEY);
+    return envAddr || DEFAULT_DELEGATION_ADDRESS;
+  }
+  return saved || envAddr || DEFAULT_DELEGATION_ADDRESS;
 }
 
 export function saveDelegationAddress(address: string): void {

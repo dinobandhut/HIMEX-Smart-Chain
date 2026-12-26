@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * HIMEX Smart Chain (Chain ID 810161)
- * 300-Year, 12s-Block, 3-Year-Halving Emission Vault Script (4B Validator + 4B Mining)
+ * LEGACY 2-Pool (4B/4B) Script — for the live 3-Pool 10B genesis vault (0x0000...8101),
+ * use `contracts/script/setup-live-chain.mjs` instead.
  *
  * Usage:
  *   # 1. Deploy HimexEmissionVault300Y:
@@ -21,7 +22,7 @@
  *   node contracts/script/fund-300y-vault.mjs
  *
  *   # 5. Apply 300-Year / 3-Year-Halving (12s block) settings to live HimexPoWMiner (owner only):
- *   ACTION="configure-miner" MINER_ADDRESS="0xb4b1191fbbd4184d86053a171848ca401e892c60" \
+ *   ACTION="configure-miner" MINER_ADDRESS="0x27Dd813390dAB67723298F267105c8e78eABe7ed" \
  *   node contracts/script/fund-300y-vault.mjs
  *
  *   # 6. Permissionlessly release currently vested HMX to reward contracts:
@@ -43,8 +44,8 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 const RPC_URL = process.env.RPC_URL || 'https://rpchimex.duckdns.org/rpc';
 const EXPLORER_API_URL = process.env.EXPLORER_API_URL || 'https://explorerhimex.duckdns.org/api/v1';
 const OWNER_ADDRESS = process.env.OWNER_ADDRESS || '0x3f48248ffe235a5205d1d781fb6c852c71fc1556';
-const VALIDATOR_TARGET = process.env.VALIDATOR_TARGET || '0xc5b708fAF468eCFB7De380F4ae5DB112065FfB7a';
-const MINING_TARGET = process.env.MINING_TARGET || '0xb4b1191fbbd4184d86053a171848ca401e892c60';
+const VALIDATOR_TARGET = process.env.VALIDATOR_TARGET || '0xD12d504A354B19EF4ED51F1af7B3D4cba9B13438';
+const MINING_TARGET = process.env.MINING_TARGET || '0x27Dd813390dAB67723298F267105c8e78eABe7ed';
 const MINER_ADDRESS = process.env.MINER_ADDRESS || MINING_TARGET;
 const VAULT_ADDRESS = process.env.VAULT_ADDRESS || '';
 const ACTION = (process.env.ACTION || 'status').toLowerCase();

@@ -1,11 +1,13 @@
-# HIMEX Smart Chain (`HMX`) — 300-Year Tokenomics (12s Block, 3-Year Halving, 4B / 4B)
+# HIMEX Smart Chain (`HMX`) — 300-Year Tokenomics (Legacy 4B / 4B Reference)
+
+> **Live Chain Notice:** The live genesis on Chain ID `810161` uses the upgraded **3-Pool 10B Vault** (`0x0000000000000000000000000000000000008101`: **4B Validator + 3B Mining + 3B Community Infra = 10B HMX**). Use `node contracts/script/setup-live-chain.mjs` for live status, pool binding, release, and governance deployment.
 
 - **Total Supply:** `10,000,000,000 HMX` (Chain ID `810161`)
 - **Block Time:** `12 seconds / block` (`2,628,000` blocks/year, `788,400,000` blocks in 300 years)
 - **Halving Schedule:** Reward halves by **1/2 every 3 years** (`7,884,000` blocks per era, **100 eras** over 300 years)
-- **PoS Validator Pool (40%):** `4,000,000,000 HMX` → `HimexValidatorDelegation` (`0xc5b708fAF468eCFB7De380F4ae5DB112065FfB7a`)
-- **PoW Mining Pool (40%):** `4,000,000,000 HMX` → `HimexPoWMiner` (`0xb4b1191fbbd4184d86053a171848ca401e892c60`)
-- **Treasury / Liquidity / Ecosystem (20%):** `2,000,000,000 HMX`
+- **PoS Validator Pool (40%):** `4,000,000,000 HMX` → `HimexValidatorDelegation` (`0xD12d504A354B19EF4ED51F1af7B3D4cba9B13438`)
+- **PoW Mining Pool (30% on live 3-Pool genesis):** `3,000,000,000 HMX` → `HimexPoWMiner` (`0x27Dd813390dAB67723298F267105c8e78eABe7ed`)
+- **Community RPC / Explorer Pool (30% on live 3-Pool genesis):** `3,000,000,000 HMX`
 
 ## 300-Year 3-Year-Halving Emission Table (Per 4B Pool, Exact `2^100 - 1` Denominator)
 
