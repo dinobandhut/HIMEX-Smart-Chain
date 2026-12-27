@@ -345,7 +345,47 @@ async function deployGovernance(provider) {
   await contract.waitForDeployment();
   const deployed = await contract.getAddress();
   console.log('\nDEPLOYED HimexGovernanceTimelock:', deployed);
-  console.log('Next (optional): bind Pool 2 with COMMUNITY_TARGET=' + deployed + ' and transfer ownership via Governance UI.');
+  console.log('Next (optional): transfer Vault/Distributor/Registry ownership to this Governance contract.');
+}
+
+async function deployCommunityDistributor(provider) {
+  const { default: solc } = await import('solc');
+  const solPath = path.join(REPO_ROOT, 'contracts/src/core/HimexCommunityRewardDistributor.sol');
+  const source = fs.readFileSync(solPath, 'utf8');
+  const input = {
+    language: 'Solidity',
+    sources: { 'HimexCommunityRewardDistributor.sol': { content: source } },
+    settings: {
+      evmVersion: 'cancun',
+      optimizer: { enabled: true, runs: 200 },
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
+    },
+  };
+  const output = JSON.parse(solc.compile(JSON.stringify(input)));
+  const errors = (output.errors || []).filter((e) => e.severity === 'error');
+  if (errors.length > 0) {
+    throw new Error(`Solidity compile failed:\n${errors.map((e) => e.formattedMessage).join('\n')}`);
+  }
+  const artifact = output.contracts['HimexCommunityRewardDistributor.sol'].HimexCommunityRewardDistributor;
+  const abi = artifact.abi;
+  const bytecode = `0x${artifact.evm.bytecode.object}`;
+
+  const wallet = await promptPrivateKey(provider);
+  const initialScorer = (process.env.SCORER_ADDRESS || wallet.address).trim();
+  if (!ethers.isAddress(initialScorer)) throw new Error(`Invalid SCORER_ADDRESS: ${initialScorer}`);
+  const gasOverrides = await getGasOverrides(provider);
+
+  console.log('\nDeploying HimexCommunityRewardDistributor ...');
+  console.log('  Initial Owner  :', wallet.address);
+  console.log('  Initial Scorer :', initialScorer);
+
+  const factory = new ethers.ContractFactory(abi, bytecode, wallet);
+  const contract = await factory.deploy(wallet.address, initialScorer, gasOverrides);
+  console.log('  tx             :', contract.deploymentTransaction()?.hash);
+  await contract.waitForDeployment();
+  const deployed = await contract.getAddress();
+  console.log('\nDEPLOYED HimexCommunityRewardDistributor:', deployed);
+  console.log(`Bind Pool 2 & release now:\n  ACTION=bind-and-release COMMUNITY_TARGET=${deployed} node contracts/script/setup-live-chain.mjs`);
 }
 
 async function main() {
@@ -371,8 +411,12 @@ async function main() {
     await deployGovernance(provider);
     return;
   }
+  if (ACTION === 'deploy-community-distributor') {
+    await deployCommunityDistributor(provider);
+    return;
+  }
 
-  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-governance`);
+  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | deploy-governance`);
 }
 
 main().catch((err) => {

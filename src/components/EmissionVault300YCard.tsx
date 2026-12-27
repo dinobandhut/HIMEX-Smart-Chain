@@ -30,6 +30,7 @@ import {
   DEFAULT_MINER_ADDRESS,
   EMISSION_300Y_CONFIG,
   TATA_CHAIN_CONFIG,
+  getSavedCommunityDistributorAddress,
   getSavedEmissionVault300YAddress,
   saveEmissionVault300YAddress,
 } from '../config/chain';
@@ -142,7 +143,7 @@ export function EmissionVault300YCard({
     isAddress(delegationTargetAddr) ? delegationTargetAddr : DEFAULT_DELEGATION_ADDRESS
   );
   const [miningTargetInput, setMiningTargetInput] = useState<string>(DEFAULT_MINER_ADDRESS);
-  const [communityTargetInput, setCommunityTargetInput] = useState<string>('');
+  const [communityTargetInput, setCommunityTargetInput] = useState<string>(() => getSavedCommunityDistributorAddress());
   const [fundValidatorAmount, setFundValidatorAmount] = useState<string>('4000000000');
   const [fundMiningAmount, setFundMiningAmount] = useState<string>('3000000000');
   const [fundCommunityAmount, setFundCommunityAmount] = useState<string>('3000000000');

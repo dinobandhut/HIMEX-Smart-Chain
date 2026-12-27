@@ -37,6 +37,7 @@ import {
   TataExplorerClient,
 } from '../services/explorerClient';
 import { shortHash } from './Formatters';
+import { CommunityDistributorCard } from './CommunityDistributorCard';
 import { GovernanceEip1559Card } from './GovernanceEip1559Card';
 
 type InfraTab = 'overview' | 'connect' | 'governance' | 'quantum';
@@ -1159,6 +1160,15 @@ export function CommunityInfrastructureView({
               {nodeStatusMsg.text}
             </div>
           )}
+
+          <CommunityDistributorCard
+            walletAccount={walletAccount}
+            activeProvider={activeProvider}
+            isReadOnly={isReadOnly}
+            isTataNetwork={isTataNetwork}
+            onOpenWalletModal={onOpenWalletModal}
+            onSwitchToTataChain={onSwitchToTataChain}
+          />
 
           {/* Register External Server Form */}
           <section className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4">

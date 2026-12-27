@@ -427,3 +427,27 @@ export function saveGovernanceAddress(address: string): void {
   }
 }
 
+export const DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS = '';
+const STORAGE_COMMUNITY_DISTRIBUTOR_KEY = 'himex_community_distributor_address';
+
+export function getSavedCommunityDistributorAddress(): string {
+  const envAddr = (import.meta.env.VITE_HIMEX_COMMUNITY_DISTRIBUTOR_ADDRESS as string | undefined)?.trim() || '';
+  if (typeof window === 'undefined') return envAddr || DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS;
+  const params = new URLSearchParams(window.location.search);
+  const queryAddr = params.get('communityDistributor')?.trim() || '';
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+    window.localStorage.setItem(STORAGE_COMMUNITY_DISTRIBUTOR_KEY, queryAddr);
+    return queryAddr;
+  }
+  return window.localStorage.getItem(STORAGE_COMMUNITY_DISTRIBUTOR_KEY)?.trim() || envAddr || DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS;
+}
+
+export function saveCommunityDistributorAddress(address: string): void {
+  if (typeof window === 'undefined') return;
+  const trimmed = address.trim();
+  if (trimmed) {
+    window.localStorage.setItem(STORAGE_COMMUNITY_DISTRIBUTOR_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(STORAGE_COMMUNITY_DISTRIBUTOR_KEY);
+  }
+}
