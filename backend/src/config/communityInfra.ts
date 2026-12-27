@@ -20,12 +20,7 @@ export const EMISSION_RETENTION_FACTOR = 0.9;
 export const EMISSION_GEOM_SUM = (1 - Math.pow(EMISSION_RETENTION_FACTOR, EMISSION_TOTAL_PERIODS)) / (1 - EMISSION_RETENTION_FACTOR);
 export const COMMUNITY_ERA0_BUDGET_HMX = COMMUNITY_POOL_CAP_HMX / EMISSION_GEOM_SUM;
 
-const RESERVED_OWNER_HOSTNAMES = new Set([
-  'rpchimex.duckdns.org',
-  'explorerhimex.duckdns.org',
-  'himex.duckdns.org',
-  'rpctata.duckdns.org',
-  'exploretata.duckdns.org',
+const LOCAL_ONLY_HOSTNAMES = new Set([
   'localhost',
 ]);
 
@@ -106,14 +101,14 @@ export function validateCommunityEndpointFormat(rawUrl: string): { ok: true; nor
   }
   const hostname = parsed.hostname.toLowerCase();
   if (
-    RESERVED_OWNER_HOSTNAMES.has(hostname) ||
+    LOCAL_ONLY_HOSTNAMES.has(hostname) ||
     hostname.endsWith('.local') ||
     hostname.endsWith('.internal') ||
     hostname.endsWith('.localhost')
   ) {
     return {
       ok: false,
-      error: 'Official owner servers and local/internal hosts are excluded from the 3B Community Infrastructure reward pool.',
+      error: 'Local and internal hosts cannot register in the 3B Community Infrastructure reward pool.',
     };
   }
   if (net.isIP(hostname) && isPrivateOrReservedIp(hostname)) {

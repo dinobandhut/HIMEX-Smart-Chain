@@ -115,12 +115,7 @@ const NODE_TYPE_LIST: CommunityNodeType[] = [
 const SCHEDULE_PERIODS = [0, 1, 2, 5, 10, 20, 33, 50, 75, 99];
 const DEFAULT_GENESIS_TS_SEC = 1798110001;
 
-const OWNER_RESERVED_HOSTS = new Set([
-  'rpchimex.duckdns.org',
-  'explorerhimex.duckdns.org',
-  'himex.duckdns.org',
-  'rpctata.duckdns.org',
-  'exploretata.duckdns.org',
+const LOCAL_ONLY_HOSTS = new Set([
   'localhost',
 ]);
 
@@ -421,13 +416,6 @@ export function CommunityInfrastructureView({
       onOpenWalletModal();
       return;
     }
-    if (isChainOwner) {
-      setNodeStatusMsg({
-        kind: 'err',
-        text: 'Owner wallet is excluded from the 3B Community Infrastructure pool. Use a separate community operator wallet.',
-      });
-      return;
-    }
 
     const label = regLabel.trim();
     const endpoint = regEndpoint.trim().replace(/\/+$/, '');
@@ -451,14 +439,14 @@ export function CommunityInfrastructureView({
     }
     const host = parsed.hostname.toLowerCase();
     if (
-      OWNER_RESERVED_HOSTS.has(host) ||
+      LOCAL_ONLY_HOSTS.has(host) ||
       host.endsWith('.local') ||
       host.endsWith('.internal') ||
       host.endsWith('.localhost')
     ) {
       setNodeStatusMsg({
         kind: 'err',
-        text: 'Official owner servers and local hosts are not eligible for the Community 3B reward pool.',
+        text: 'Local and internal hosts are not eligible for the Community 3B reward pool.',
       });
       return;
     }
@@ -767,12 +755,12 @@ export function CommunityInfrastructureView({
             </div>
 
             <div className="bg-white border border-slate-200 rounded-lg p-5">
-              <div className="text-xs font-medium text-slate-500">Verified External Servers</div>
+              <div className="text-xs font-medium text-slate-500">Verified Public Servers</div>
               <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
                 {nodes.length}
               </div>
               <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-                Synced: {pool.activeNodeCount} · Owner server excluded
+                Synced: {pool.activeNodeCount} · Equal scoring for all operators
               </div>
             </div>
 
@@ -836,7 +824,7 @@ export function CommunityInfrastructureView({
                     3,000,000,000 HMX
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Strictly <strong className="text-slate-900">NOT for the owner&apos;s own server</strong>. Reserved for independent external operators running Public RPC Servers, Explorer Servers, Community Full Nodes, and Backup &amp; Archive Nodes.
+                    Open equally to <strong className="text-slate-900">all public operators (including the owner&apos;s RPC &amp; Explorer servers)</strong> running Public RPC Servers, Explorer Servers, Community Full Nodes, and Backup &amp; Archive Nodes.
                   </p>
                   <ul className="text-xs text-slate-600 space-y-1 pt-1">
                     <li>· Server Uptime: <span className="font-mono font-medium text-slate-900">35%</span></li>
@@ -1176,10 +1164,10 @@ export function CommunityInfrastructureView({
           <section className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Register Your Community Server (Non-Owner Operators Only)
+                Register Your Community Server (All Public Operators)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Requires a wallet signature (EIP-191). Official owner servers, localhost, and private IPs are automatically rejected.
+                Requires a wallet signature (EIP-191). All verified public RPC/Explorer nodes earn under the same scoring rules; localhost and private IPs are automatically rejected.
               </p>
             </div>
 
@@ -1269,8 +1257,8 @@ export function CommunityInfrastructureView({
               <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="text-xs text-slate-500">
                   {walletAccount
-                    ? `Operator wallet: ${shortHash(walletAccount, 8, 6)}${isChainOwner ? ' (Owner — ineligible for 3B pool)' : ''}`
-                    : 'Connect a non-owner wallet to sign registration.'}
+                    ? `Operator wallet: ${shortHash(walletAccount, 8, 6)}${isChainOwner ? ' (Owner — equal pool rules)' : ''}`
+                    : 'Connect any wallet to sign registration.'}
                 </span>
                 <button
                   type="submit"

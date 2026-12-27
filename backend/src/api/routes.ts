@@ -1022,13 +1022,6 @@ export function createExplorerRouter(): Router {
     const { nodeType, label, endpointUrl, operatorAddress, region, pqPublicKeyHash, issuedAt, signature } = parsed.data;
     const operatorLower = operatorAddress.toLowerCase();
 
-    if (operatorLower === env.OWNER_ADDRESS.toLowerCase()) {
-      res.status(403).json({
-        error: 'Owner wallet cannot register servers in the 3B Community Infrastructure reward pool (reserved for external community operators).',
-      });
-      return;
-    }
-
     const formatCheck = validateCommunityEndpointFormat(endpointUrl);
     if (!formatCheck.ok) {
       res.status(400).json({ error: formatCheck.error });
