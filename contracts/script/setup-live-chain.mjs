@@ -388,6 +388,129 @@ async function deployCommunityDistributor(provider) {
   console.log(`Bind Pool 2 & release now:\n  ACTION=bind-and-release COMMUNITY_TARGET=${deployed} node contracts/script/setup-live-chain.mjs`);
 }
 
+async function setupCommunityAll(provider) {
+  const { default: solc } = await import('solc');
+  const solPath = path.join(REPO_ROOT, 'contracts/src/core/HimexCommunityRewardDistributor.sol');
+  const source = fs.readFileSync(solPath, 'utf8');
+  const input = {
+    language: 'Solidity',
+    sources: { 'HimexCommunityRewardDistributor.sol': { content: source } },
+    settings: {
+      evmVersion: 'cancun',
+      optimizer: { enabled: true, runs: 200 },
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
+    },
+  };
+  const output = JSON.parse(solc.compile(JSON.stringify(input)));
+  const errors = (output.errors || []).filter((e) => e.severity === 'error');
+  if (errors.length > 0) {
+    throw new Error(`Solidity compile failed:\n${errors.map((e) => e.formattedMessage).join('\n')}`);
+  }
+  const artifact = output.contracts['HimexCommunityRewardDistributor.sol'].HimexCommunityRewardDistributor;
+  const abi = artifact.abi;
+  const bytecode = `0x${artifact.evm.bytecode.object}`;
+
+  const wallet = await promptPrivateKey(provider);
+  const vault = new ethers.Contract(LIVE_ADDRESSES.vault300y, VAULT_ABI, wallet);
+  const vaultOwner = await vault.owner();
+  if (wallet.address.toLowerCase() !== vaultOwner.toLowerCase()) {
+    throw new Error(`Wallet ${wallet.address} is NOT Vault owner (${vaultOwner}).`);
+  }
+
+  const gasOverrides = await getGasOverrides(provider);
+  let distributorAddr = COMMUNITY_TARGET;
+
+  if (!distributorAddr) {
+    console.log('\n1/5 Deploying HimexCommunityRewardDistributor ...');
+    const factory = new ethers.ContractFactory(abi, bytecode, wallet);
+    const deployed = await factory.deploy(wallet.address, wallet.address, gasOverrides);
+    console.log('  tx:', deployed.deploymentTransaction()?.hash);
+    await deployed.waitForDeployment();
+    distributorAddr = await deployed.getAddress();
+    console.log('  DEPLOYED:', distributorAddr);
+  } else {
+    await assertContractHasCode(provider, distributorAddr, 'HimexCommunityRewardDistributor');
+    console.log('\n1/5 Using existing HimexCommunityRewardDistributor:', distributorAddr);
+  }
+
+  console.log('\n2/5 Binding Vault Pool 2 (Community 3B) ...');
+  const pool2 = await vault.getPoolStatus(2);
+  if (pool2.target === ZERO_ADDRESS) {
+    const tx = await vault.bindInitialTarget(2, distributorAddr, gasOverrides);
+    console.log('  tx:', tx.hash);
+    await tx.wait();
+    console.log('  Pool 2 bound OK');
+  } else {
+    console.log('  Pool 2 already bound ->', pool2.target);
+    if (pool2.target.toLowerCase() !== distributorAddr.toLowerCase()) {
+      distributorAddr = pool2.target;
+    }
+  }
+
+  console.log('\n3/5 Releasing vested Pool 2 HMX ...');
+  const pool2Now = await vault.getPoolStatus(2);
+  if (pool2Now.releasableWei > 0n) {
+    const tx = await vault.release(2, gasOverrides);
+    console.log('  tx:', tx.hash);
+    await tx.wait();
+    console.log(`  Released ~${fmtHmx(pool2Now.releasableWei, 2)} HMX OK`);
+  } else {
+    console.log('  Nothing new to release right now.');
+  }
+
+  console.log('\n4/5 Registering verified live owner endpoints (RPC, Explorer, Full Node) ...');
+  const dist = new ethers.Contract(distributorAddr, abi, wallet);
+  const existingNodes = await dist.getAllNodes();
+  const existingEps = new Set(existingNodes.map((n) => String(n[4]).toLowerCase()));
+  const liveRoles = [
+    { role: 0, label: 'HIMEX Public RPC', endpoint: 'https://rpchimex.duckdns.org/rpc' },
+    { role: 1, label: 'HIMEX Explorer & API', endpoint: 'https://explorerhimex.duckdns.org' },
+    { role: 2, label: 'HIMEX Full Node', endpoint: 'https://rpchimex.duckdns.org/rpc#full-node' },
+  ];
+
+  for (const item of liveRoles) {
+    if (!existingEps.has(item.endpoint.toLowerCase())) {
+      const tx = await dist.registerNode(item.role, item.label, item.endpoint, gasOverrides);
+      console.log(`  Registered ${item.label} tx: ${tx.hash}`);
+      await tx.wait();
+    } else {
+      console.log(`  Already registered: ${item.label}`);
+    }
+  }
+
+  console.log('\n5/5 Scoring live nodes (100/100) & distributing available HMX ...');
+  const updatedNodes = await dist.getAllNodes();
+  const idsToScore = [];
+  const scoresToSet = [];
+  for (const n of updatedNodes) {
+    const id = Number(n[0]);
+    const score = Number(n[5]);
+    const active = Boolean(n[6]);
+    if (active && score === 0) {
+      idsToScore.push(id);
+      scoresToSet.push(10000);
+    }
+  }
+  if (idsToScore.length > 0) {
+    const tx = await dist.batchUpdateScores(idsToScore, scoresToSet, gasOverrides);
+    console.log(`  Scored nodes [${idsToScore.join(', ')}] tx: ${tx.hash}`);
+    await tx.wait();
+  }
+
+  const unallocated = await dist.unallocatedBalanceWei();
+  if (unallocated > 0n) {
+    const tx = await dist.distributeAvailable(gasOverrides);
+    console.log(`  Distributed ${fmtHmx(unallocated, 2)} HMX tx: ${tx.hash}`);
+    await tx.wait();
+  }
+
+  const claimable = await dist.claimableWei(wallet.address);
+  console.log('\n=== DONE! Community 3B Pool Active ===');
+  console.log('Distributor Address :', distributorAddr);
+  console.log('Your Claimable HMX  :', fmtHmx(claimable, 4), 'HMX');
+  console.log('Note: Backup/Archive role is NOT registered yet because your current Geth node is pruned full mode (no block #0 archive state).');
+}
+
 async function main() {
   const provider = new ethers.JsonRpcProvider(RPC_URL);
   const net = await provider.getNetwork();
@@ -415,8 +538,12 @@ async function main() {
     await deployCommunityDistributor(provider);
     return;
   }
+  if (ACTION === 'setup-community-all') {
+    await setupCommunityAll(provider);
+    return;
+  }
 
-  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | deploy-governance`);
+  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | setup-community-all | deploy-governance`);
 }
 
 main().catch((err) => {

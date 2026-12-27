@@ -271,6 +271,45 @@ export function CommunityDistributorCard({
     }
   };
 
+  const handleQuickRegisterLiveRoles = async () => {
+    setMsg(null);
+    if (!isAddress(contractAddr)) {
+      setMsg({ kind: 'err', text: 'Deploy or load HimexCommunityRewardDistributor first.' });
+      return;
+    }
+    const signer = await ensureSigner();
+    if (!signer) return;
+    const presets: Array<{ role: number; label: string; endpoint: string }> = [
+      { role: 0, label: 'HIMEX Public RPC', endpoint: 'https://rpchimex.duckdns.org/rpc' },
+      { role: 1, label: 'HIMEX Explorer & API', endpoint: 'https://explorerhimex.duckdns.org' },
+      { role: 2, label: 'HIMEX Full Node', endpoint: 'https://rpchimex.duckdns.org/rpc#full-node' },
+    ];
+    const existingEps = new Set(nodes.map((n) => n.endpoint.toLowerCase()));
+    const toAdd = presets.filter((p) => !existingEps.has(p.endpoint.toLowerCase()));
+    if (toAdd.length === 0) {
+      setMsg({ kind: 'info', text: 'All 3 live services (RPC, Explorer, Full Node) are already registered.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const c = new Contract(contractAddr, HIMEX_COMMUNITY_DISTRIBUTOR_ABI, signer);
+      for (const item of toAdd) {
+        setMsg({ kind: 'info', text: `Registering ${item.label}...` });
+        const tx = await c.registerNode(item.role, item.label, item.endpoint);
+        await tx.wait();
+      }
+      setMsg({
+        kind: 'ok',
+        text: `Registered ${toAdd.length} live service(s)! Now set their score (0–100) and click Distribute Available Rewards. (Backup/Archive is left off until a --gcmode=archive node is live.)`,
+      });
+      await loadState();
+    } catch (err) {
+      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Quick registration failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleUpdateScore = async (nodeId: number) => {
     setMsg(null);
     const raw = (scoreInputs[nodeId] ?? '').trim();
@@ -458,6 +497,17 @@ export function CommunityDistributorCard({
               <Coins className="w-3.5 h-3.5" />
               <span>Claim My HMX</span>
             </button>
+            {isScorerOrOwner && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleQuickRegisterLiveRoles()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 rounded-md whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Live RPC, Explorer &amp; Node</span>
+              </button>
+            )}
           </div>
 
           {/* On-Chain Registration Form */}
