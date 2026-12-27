@@ -427,7 +427,7 @@ export function saveGovernanceAddress(address: string): void {
   }
 }
 
-export const DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS = '';
+export const DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS = '0x9D73D938c9940770b0378E94929AEb01Fdd21bDb';
 const STORAGE_COMMUNITY_DISTRIBUTOR_KEY = 'himex_community_distributor_address';
 
 export function getSavedCommunityDistributorAddress(): string {
