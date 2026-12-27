@@ -25,6 +25,7 @@ import {
   DEFAULT_HMX_REFERENCE_PRICE_USD,
   DEFAULT_EMISSION_VAULT_300Y_ADDRESS,
   EIP1559_FEE_CONFIG,
+  EMISSION_300Y_CONFIG,
   PUBLIC_VALIDATOR_REQUIRED_USDT,
   TATA_CHAIN_CONFIG,
   getSavedEndpoints,
@@ -121,6 +122,7 @@ export function GovernanceEip1559Card({
   const [liveBlockNum, setLiveBlockNum] = useState<number | null>(null);
   const [liveBaseFeeGwei, setLiveBaseFeeGwei] = useState<string>(EIP1559_FEE_CONFIG.initialBaseFeeGwei);
   const [liveTransferFeeHmx, setLiveTransferFeeHmx] = useState<string>(EIP1559_FEE_CONFIG.estimatedTransferFeeHmx);
+  const [liveRequiredTxPerBlock, setLiveRequiredTxPerBlock] = useState<number>(EMISSION_300Y_CONFIG.txReqBase);
   const [rpcError, setRpcError] = useState<string | null>(null);
 
   // Governance contract address & on-chain state
@@ -128,8 +130,8 @@ export function GovernanceEip1559Card({
   const [govAddr, setGovAddr] = useState<string>(() => getSavedGovernanceAddress());
   const [govMembers, setGovMembers] = useState<string[]>([]);
   const [govQuorum, setGovQuorum] = useState<number>(0);
-  const [govVotingHours, setGovVotingHours] = useState<number>(48);
-  const [govTimelockHours, setGovTimelockHours] = useState<number>(48);
+  const [govVotingHours, setGovVotingHours] = useState<number>(24);
+  const [govTimelockHours, setGovTimelockHours] = useState<number>(24);
   const [govProposalCount, setGovProposalCount] = useState<number>(0);
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const [govLoading, setGovLoading] = useState(false);
@@ -140,8 +142,8 @@ export function GovernanceEip1559Card({
     walletAccount && isAddress(walletAccount) ? walletAccount : TATA_CHAIN_CONFIG.ownerAddress
   );
   const [deployQuorum, setDeployQuorum] = useState('1');
-  const [deployVotingHours, setDeployVotingHours] = useState('48');
-  const [deployTimelockHours, setDeployTimelockHours] = useState('48');
+  const [deployVotingHours, setDeployVotingHours] = useState('24');
+  const [deployTimelockHours, setDeployTimelockHours] = useState('24');
   const [deploying, setDeploying] = useState(false);
 
   // Propose form
@@ -162,12 +164,23 @@ export function GovernanceEip1559Card({
     setRpcError(null);
     try {
       const provider = createRpcProvider();
-      const latest = await provider.getBlock('latest');
+      const vault = new Contract(
+        DEFAULT_EMISSION_VAULT_300Y_ADDRESS,
+        ['function requiredTxCount(uint8 pool) view returns (uint256)'],
+        provider
+      );
+      const [latest, reqTx] = await Promise.all([
+        provider.getBlock('latest'),
+        vault.requiredTxCount(0).catch(() => BigInt(EMISSION_300Y_CONFIG.txReqBase)) as Promise<bigint>,
+      ]);
       if (latest) {
         setLiveBlockNum(latest.number);
         const baseFeeWei = latest.baseFeePerGas ?? BigInt(EIP1559_FEE_CONFIG.initialBaseFeeWei);
         setLiveBaseFeeGwei(formatUnits(baseFeeWei, 'gwei'));
         setLiveTransferFeeHmx(formatEther(baseFeeWei * BigInt(EIP1559_FEE_CONFIG.standardTransferGas)));
+      }
+      if (reqTx > 0n) {
+        setLiveRequiredTxPerBlock(Number(reqTx));
       }
     } catch {
       setRpcError('Live RPC temporarily unreachable — showing configured genesis EIP-1559 parameters.');
@@ -417,7 +430,7 @@ nano .env
 
   const step3RestartFeeSnippet = `cd ~/HIMEX-Smart-Chain && docker compose -f docker-compose.yml -f docker-compose.lowmem.yml up -d --build explorer-api lighthouse-bn lighthouse-vc`;
 
-  const step4DbPriceSnippet = `docker exec -it himex-postgres psql -U himex_indexer -d himex_explorer -c "UPDATE chain_gas_config SET hmx_price_usdt = 0.00100000, updated_at = NOW() WHERE id = 1;"`;
+  const step4DbPriceSnippet = `docker exec -it himex-postgres psql -U himex_indexer -d himex_explorer -c "UPDATE chain_gas_config SET transfer_fee_usdt = 0.000001, hmx_price_usdt = 0.00100000, updated_at = NOW() WHERE id = 1;"`;
 
   const step5VerifySnippet = `curl -sS -X POST https://rpchimex.duckdns.org/rpc -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["latest",false],"id":1}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log('block:', parseInt(d.result.number,16), 'baseFeeGwei:', Number(BigInt(d.result.baseFeePerGas))/1e9);"`
 
@@ -503,6 +516,38 @@ nano .env
             <p className="text-slate-600 leading-relaxed">
               Set <span className="font-mono text-slate-800">HIMEX_VALIDATOR_OPS_ADDR</span> in your VPS <span className="font-mono">.env</span> so tips go to your real wallet instead of the unowned default placeholder <span className="font-mono">0x7a7a...0005</span>.
             </p>
+          </div>
+        </div>
+
+        <div className="bg-slate-50 border border-slate-200 rounded-md p-4 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold text-slate-900">
+              3. On-Chain Transaction Scaling Rule (+1 tx/block every 10 days) &amp; Dynamic Fee Adjustment
+            </div>
+            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
+              Live Required: {liveRequiredTxPerBlock.toLocaleString()} tx/block
+            </span>
+          </div>
+          <p className="text-slate-600 leading-relaxed">
+            Genesis Vault <span className="font-mono text-slate-800">0x0000...8101</span> enforces{' '}
+            <span className="font-mono text-slate-800">requiredTxCount = 1 + floor(elapsedSeconds / 10 days)</span>. Default target fee is set low at{' '}
+            <span className="font-mono text-slate-800">$0.000001</span> USDT (<span className="font-mono text-slate-800">0.001 HMX</span> at $0.001/HMX); on-chain EIP-1559 Base Fee automatically adjusts by up to{' '}
+            <span className="font-mono text-slate-800">±12.5%</span> per block based on transaction demand.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px]">
+            {[
+              { label: 'Day 0–9', val: `${EMISSION_300Y_CONFIG.txReqBase} tx` },
+              { label: 'Day 10', val: '2 tx' },
+              { label: 'Year 1', val: `${EMISSION_300Y_CONFIG.txReqYear1} tx` },
+              { label: 'Year 10', val: `${EMISSION_300Y_CONFIG.txReqYear10.toLocaleString()} tx` },
+              { label: 'Year 100', val: `${EMISSION_300Y_CONFIG.txReqYear100.toLocaleString()} tx` },
+              { label: 'Year 300', val: `${EMISSION_300Y_CONFIG.txReqYear300.toLocaleString()} tx` },
+            ].map((m) => (
+              <div key={m.label} className="bg-white border border-slate-200 rounded px-2.5 py-1.5 text-center">
+                <div className="text-[10px] text-slate-500">{m.label}</div>
+                <div className="font-semibold text-slate-900">{m.val}</div>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -833,7 +878,7 @@ nano .env
             code: step3RestartFeeSnippet,
           },
           {
-            title: 'Step 4 — Update existing PostgreSQL reference price to $0.001/HMX',
+            title: 'Step 4 — Update PostgreSQL low fee ($0.000001) & price ($0.001/HMX)',
             code: step4DbPriceSnippet,
           },
           {

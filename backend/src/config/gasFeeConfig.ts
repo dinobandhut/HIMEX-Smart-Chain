@@ -2,7 +2,7 @@ import { formatEther, formatUnits } from 'ethers';
 import { query } from '../db/pool';
 
 export const STANDARD_TRANSFER_GAS_LIMIT = 21_000n;
-export const DEFAULT_TRANSFER_FEE_USDT = '0.25';
+export const DEFAULT_TRANSFER_FEE_USDT = '0.000001'; // 0.001 HMX per transfer at $0.001/HMX
 export const DEFAULT_HMX_PRICE_USDT = '0.001';
 
 export interface GasFeeConfigSnapshot {

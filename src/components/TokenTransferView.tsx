@@ -118,9 +118,9 @@ export function TokenTransferView({
   const [recentTxs, setRecentTxs] = useState<ExplorerTransaction[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  // Gas fee configuration (default $0.25 USDT, editable by Owner Wallet)
+  // Gas fee configuration (low default $0.000001 USDT = 0.001 HMX @ $0.001, editable by Owner Wallet)
   const [gasConfig, setGasConfig] = useState<GasFeeConfig | null>(null);
-  const [editFeeUsdt, setEditFeeUsdt] = useState('0.25');
+  const [editFeeUsdt, setEditFeeUsdt] = useState('0.000001');
   const [editHmxPriceUsdt, setEditHmxPriceUsdt] = useState('0.001');
   const [savingGasFee, setSavingGasFee] = useState(false);
   const [gasEditStatus, setGasEditStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -412,7 +412,7 @@ export function TokenTransferView({
 
         if (valueWei + requiredGasWei > balWei) {
           throw new Error(
-            `Insufficient HMX balance for transfer + $${gasConfig?.transferFeeUsdt ?? '0.25'} USDT gas fee (Need ${formatEther(valueWei + requiredGasWei)} HMX, Available ${formatEther(balWei)} HMX).`
+            `Insufficient HMX balance for transfer + $${gasConfig?.transferFeeUsdt ?? '0.000001'} USDT gas fee (Need ${formatEther(valueWei + requiredGasWei)} HMX, Available ${formatEther(balWei)} HMX).`
           );
         }
 
@@ -766,7 +766,7 @@ export function TokenTransferView({
                     <Fuel className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                     <span>Coin Transfer Gas Fee:</span>
                     <span className="font-mono font-bold text-slate-900">
-                      ${gasConfig?.transferFeeUsdt ?? '0.25'} USDT
+                      ${gasConfig?.transferFeeUsdt ?? '0.000001'} USDT
                     </span>
                   </div>
                   <div className="font-mono text-[11px] text-slate-600 tabular-nums">
@@ -897,7 +897,7 @@ export function TokenTransferView({
                     className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
                   />
                   <div className="mt-1.5 flex flex-wrap gap-1">
-                    {['0.05', '0.10', '0.25', '0.50', '1.00'].map((preset) => (
+                    {['0', '0.000001', '0.00001', '0.0001', '0.001'].map((preset) => (
                       <button
                         key={preset}
                         type="button"

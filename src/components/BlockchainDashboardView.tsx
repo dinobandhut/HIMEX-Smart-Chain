@@ -513,7 +513,7 @@ export function BlockchainDashboardView({
     ['Tx Required Per Block', `Starts at ${EMISSION_300Y_CONFIG.txReqBase} tx, +1 every ${EMISSION_300Y_CONFIG.txReqStepDays} days`],
     ['Tx/Block Req at Year 300', `${EMISSION_300Y_CONFIG.txReqYear300.toLocaleString('en-US')} txs / block`],
     ['Genesis Validators', `${GENESIS_VALIDATORS_COUNT} × ${GENESIS_VALIDATOR_STAKE_HMX} HMX (${GENESIS_BEACON_STAKE_HMX} HMX total)`],
-    ['Transfer Gas Fee Ref', `$${stats?.transferFeeUsdt ?? '0.25'} USDT`],
+    ['Transfer Gas Fee Ref', `$${stats?.transferFeeUsdt ?? '0.000001'} USDT`],
     ['Public Validator Bond', `$${PUBLIC_VALIDATOR_REQUIRED_USDT.toLocaleString('en-US')} USDT eq. HMX`],
     ['Owner Wallet', shortHash(TATA_CHAIN_CONFIG.ownerAddress, 10, 8)],
   ];
@@ -727,7 +727,7 @@ export function BlockchainDashboardView({
               {loading && !stats ? '...' : stats ? formatGwei(stats.gasPriceWei) : '—'}
             </div>
             <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-              Transfer Fee: ${stats?.transferFeeUsdt ?? '0.25'} USDT
+              Transfer Fee: ${stats?.transferFeeUsdt ?? '0.000001'} USDT
             </div>
           </div>
 

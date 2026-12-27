@@ -12,7 +12,11 @@
  *   # 3. Deploy standalone HimexGovernanceTimelock.sol:
  *   ACTION=deploy-governance node contracts/script/setup-live-chain.mjs
  *
- *   # 4. Permissionlessly release currently vested HMX from bound pools:
+ *   # 4. Deploy HimexGovernanceTimelock (24h vote / 24h timelock) & initiate safe 2-step handoff
+ *   #    for Community Distributor (owner + scorer) and Genesis Vault 300Y:
+ *   ACTION=setup-governance-all node contracts/script/setup-live-chain.mjs
+ *
+ *   # 5. Permissionlessly release currently vested HMX from bound pools:
  *   ACTION=release-all node contracts/script/setup-live-chain.mjs
  *
  * Security:
@@ -46,6 +50,7 @@ const LIVE_ADDRESSES = {
   validatorManager: '0x4db6c8d78328af3a391131b54428d36d7138de7b',
   whmx: '0x3f6208bf4649cd73fec075c6e8d2de0085f93a5e',
   publicValidatorRegistry: '0xB4b1191FBbD4184D86053a171848CA401e892C60',
+  communityDistributor: (process.env.COMMUNITY_TARGET || '0x9D73D938c9940770b0378E94929AEb01Fdd21bDb').trim(),
 };
 
 const COMMUNITY_TARGET = (process.env.COMMUNITY_TARGET || '').trim();
@@ -56,10 +61,20 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const VAULT_ABI = [
   'function owner() view returns (address)',
   'function pendingOwner() view returns (address)',
+  'function requiredTxCount(uint8 pool) view returns (uint256)',
   'function getPoolStatus(uint8 pool) view returns (tuple(address target, uint256 fundedWei, uint256 releasedWei, uint256 vestedWei, uint256 releasableWei, uint256 remainingLockedWei, uint256 remainingCapWei, uint256 startTime, uint256 unlockEndTime, uint256 era, uint256 currentEraBlockRewardWei, uint256 nextHalvingTime))',
   'function bindInitialTarget(uint8 pool, address payable target) external',
   'function release(uint8 pool) external returns (uint256 amount)',
   'function releaseAll() external returns (uint256 validatorReleased, uint256 miningReleased, uint256 communityReleased)',
+  'function transferOwnership(address newOwner) external',
+];
+
+const COMMUNITY_DIST_ABI = [
+  'function owner() view returns (address)',
+  'function pendingOwner() view returns (address)',
+  'function scorer() view returns (address)',
+  'function setScorer(address newScorer) external',
+  'function transferOwnership(address newOwner) external',
 ];
 
 const MINER_ABI = [
@@ -160,13 +175,15 @@ async function printStatus(provider) {
   }
 
   const vault = new ethers.Contract(LIVE_ADDRESSES.vault300y, VAULT_ABI, provider);
-  const [vaultOwner, pendingOwner] = await Promise.all([
+  const [vaultOwner, pendingOwner, reqTxCount] = await Promise.all([
     vault.owner(),
     vault.pendingOwner(),
+    vault.requiredTxCount(0),
   ]);
   console.log('\n--- Genesis 300Y 3-Pool Vault (0x0000...8101) ---');
   console.log('Owner         :', vaultOwner);
   if (pendingOwner !== ZERO_ADDRESS) console.log('Pending Owner :', pendingOwner);
+  console.log('Req Tx/Block  :', `${reqTxCount.toString()} (+1 every 10 days)`);
 
   const poolStatuses = [];
   for (let i = 0; i < 3; i += 1) {
@@ -211,6 +228,18 @@ async function printStatus(provider) {
   ]);
   console.log('\n--- HimexPublicValidatorRegistry ---');
   console.log(`  Owner: ${rOwner} | Paused: ${rPaused} | Bond: $${Number(rBondUsd8) / 1e8} @ $${Number(rPriceUsd8) / 1e8} = ${fmtHmx(rStakeWei, 0)} HMX | Unbonding: ${Number(rUnbondSec) / 86400}d | Total Staked: ${fmtHmx(rTotalStaked, 2)} HMX`);
+
+  const distCode = await provider.getCode(LIVE_ADDRESSES.communityDistributor);
+  if (distCode && distCode !== '0x') {
+    const dist = new ethers.Contract(LIVE_ADDRESSES.communityDistributor, COMMUNITY_DIST_ABI, provider);
+    const [distOwner, distPending, distScorer] = await Promise.all([
+      dist.owner(),
+      dist.pendingOwner(),
+      dist.scorer(),
+    ]);
+    console.log('\n--- HimexCommunityRewardDistributor ---');
+    console.log(`  Owner: ${distOwner} | Scorer: ${distScorer}${distPending !== ZERO_ADDRESS ? ` | Pending Owner: ${distPending}` : ''}`);
+  }
 
   return { vaultOwner, poolStatuses };
 }
@@ -329,8 +358,8 @@ async function deployGovernance(provider) {
     if (!ethers.isAddress(m)) throw new Error(`Invalid governance member address: ${m}`);
   }
   const quorum = BigInt(process.env.GOVERNANCE_QUORUM || String(Math.min(1, members.length)));
-  const votingPeriod = BigInt(process.env.GOVERNANCE_VOTING_SECONDS || String(3 * 24 * 3600));
-  const timelockDelay = BigInt(process.env.GOVERNANCE_TIMELOCK_SECONDS || String(2 * 24 * 3600));
+  const votingPeriod = BigInt(process.env.GOVERNANCE_VOTING_SECONDS || String(24 * 3600));
+  const timelockDelay = BigInt(process.env.GOVERNANCE_TIMELOCK_SECONDS || String(24 * 3600));
   const gasOverrides = await getGasOverrides(provider);
 
   console.log('\nDeploying HimexGovernanceTimelock ...');
@@ -346,6 +375,135 @@ async function deployGovernance(provider) {
   const deployed = await contract.getAddress();
   console.log('\nDEPLOYED HimexGovernanceTimelock:', deployed);
   console.log('Next (optional): transfer Vault/Distributor/Registry ownership to this Governance contract.');
+  return deployed;
+}
+
+async function setupGovernanceAll(provider) {
+  await assertContractHasCode(provider, LIVE_ADDRESSES.vault300y, 'Vault300Y');
+  await assertContractHasCode(provider, LIVE_ADDRESSES.communityDistributor, 'HimexCommunityRewardDistributor');
+
+  const { default: solc } = await import('solc');
+  const solPath = path.join(REPO_ROOT, 'contracts/src/core/HimexGovernanceTimelock.sol');
+  const source = fs.readFileSync(solPath, 'utf8');
+  const input = {
+    language: 'Solidity',
+    sources: { 'HimexGovernanceTimelock.sol': { content: source } },
+    settings: {
+      evmVersion: 'cancun',
+      optimizer: { enabled: true, runs: 200 },
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
+    },
+  };
+  const output = JSON.parse(solc.compile(JSON.stringify(input)));
+  const errors = (output.errors || []).filter((e) => e.severity === 'error');
+  if (errors.length > 0) {
+    throw new Error(`Solidity compile failed:\n${errors.map((e) => e.formattedMessage).join('\n')}`);
+  }
+  const artifact = output.contracts['HimexGovernanceTimelock.sol'].HimexGovernanceTimelock;
+  const abi = artifact.abi;
+  const bytecode = `0x${artifact.evm.bytecode.object}`;
+
+  const wallet = await promptPrivateKey(provider);
+  const membersRaw = (process.env.GOVERNANCE_MEMBERS || wallet.address).trim();
+  const members = membersRaw.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const m of members) {
+    if (!ethers.isAddress(m)) throw new Error(`Invalid governance member address: ${m}`);
+  }
+  const quorum = BigInt(process.env.GOVERNANCE_QUORUM || String(Math.min(1, members.length)));
+  const votingPeriod = BigInt(process.env.GOVERNANCE_VOTING_SECONDS || String(24 * 3600));
+  const timelockDelay = BigInt(process.env.GOVERNANCE_TIMELOCK_SECONDS || String(24 * 3600));
+  if (votingPeriod < 3600n || votingPeriod > 30n * 86400n) {
+    throw new Error('GOVERNANCE_VOTING_SECONDS must be between 3600 (1h) and 2592000 (30d).');
+  }
+  if (timelockDelay < 3600n || timelockDelay > 30n * 86400n) {
+    throw new Error('GOVERNANCE_TIMELOCK_SECONDS must be between 3600 (1h) and 2592000 (30d).');
+  }
+  const transferScorer = (process.env.TRANSFER_SCORER || '1').trim() !== '0';
+  const gasOverrides = await getGasOverrides(provider);
+
+  let govAddr = GOVERNANCE_ADDRESS;
+  if (!govAddr) {
+    console.log('\n1/4 Deploying HimexGovernanceTimelock ...');
+    console.log('  Members        :', members.join(', '));
+    console.log('  Quorum         :', quorum.toString());
+    console.log('  Voting Period  :', `${Number(votingPeriod) / 3600}h (${votingPeriod}s)`);
+    console.log('  Timelock Delay :', `${Number(timelockDelay) / 3600}h (${timelockDelay}s)`);
+    const factory = new ethers.ContractFactory(abi, bytecode, wallet);
+    const contract = await factory.deploy(members, quorum, votingPeriod, timelockDelay, gasOverrides);
+    console.log('  tx             :', contract.deploymentTransaction()?.hash);
+    await contract.waitForDeployment();
+    govAddr = await contract.getAddress();
+    console.log('  DEPLOYED       :', govAddr);
+  } else {
+    await assertContractHasCode(provider, govAddr, 'HimexGovernanceTimelock');
+    console.log('\n1/4 Using existing HimexGovernanceTimelock:', govAddr);
+  }
+
+  const dist = new ethers.Contract(LIVE_ADDRESSES.communityDistributor, COMMUNITY_DIST_ABI, wallet);
+  const [distOwner, distPending, distScorer] = await Promise.all([
+    dist.owner(),
+    dist.pendingOwner(),
+    dist.scorer(),
+  ]);
+
+  console.log('\n2/4 Handing scoring role on HimexCommunityRewardDistributor ...');
+  if (transferScorer) {
+    if (distScorer.toLowerCase() === govAddr.toLowerCase()) {
+      console.log('  Scorer already set to Governance.');
+    } else if (distOwner.toLowerCase() !== wallet.address.toLowerCase()) {
+      console.log(`  SKIPPED: wallet ${wallet.address} is not Distributor owner (${distOwner}).`);
+    } else {
+      const tx = await dist.setScorer(govAddr, gasOverrides);
+      console.log('  setScorer tx:', tx.hash);
+      await tx.wait();
+      console.log('  Scorer handed over to Governance OK');
+    }
+  } else {
+    console.log('  SKIPPED (TRANSFER_SCORER=0) — current scorer remains:', distScorer);
+  }
+
+  console.log('\n3/4 Initiating safe 2-step ownership transfer on HimexCommunityRewardDistributor ...');
+  if (distOwner.toLowerCase() === govAddr.toLowerCase()) {
+    console.log('  Distributor already owned by Governance.');
+  } else if (distPending.toLowerCase() === govAddr.toLowerCase()) {
+    console.log('  Distributor pendingOwner already set to Governance.');
+  } else if (distOwner.toLowerCase() !== wallet.address.toLowerCase()) {
+    console.log(`  SKIPPED: wallet ${wallet.address} is not Distributor owner (${distOwner}).`);
+  } else {
+    const tx = await dist.transferOwnership(govAddr, gasOverrides);
+    console.log('  transferOwnership tx:', tx.hash);
+    await tx.wait();
+    console.log('  Pending owner set to Governance OK');
+  }
+
+  console.log('\n4/4 Initiating safe 2-step ownership transfer on Genesis Vault 300Y (0x0000...8101) ...');
+  const vault = new ethers.Contract(LIVE_ADDRESSES.vault300y, VAULT_ABI, wallet);
+  const [vaultOwner, vaultPending] = await Promise.all([
+    vault.owner(),
+    vault.pendingOwner(),
+  ]);
+  if (vaultOwner.toLowerCase() === govAddr.toLowerCase()) {
+    console.log('  Vault already owned by Governance.');
+  } else if (vaultPending.toLowerCase() === govAddr.toLowerCase()) {
+    console.log('  Vault pendingOwner already set to Governance.');
+  } else if (vaultOwner.toLowerCase() !== wallet.address.toLowerCase()) {
+    console.log(`  SKIPPED: wallet ${wallet.address} is not Vault owner (${vaultOwner}).`);
+  } else {
+    const tx = await vault.transferOwnership(govAddr, gasOverrides);
+    console.log('  transferOwnership tx:', tx.hash);
+    await tx.wait();
+    console.log('  Pending owner set to Governance OK');
+  }
+
+  console.log('\n=== DONE! Governance & 2-Step Handoff Initiated ===');
+  console.log('Governance Timelock Address :', govAddr);
+  console.log('Accept Calldata (acceptOwnership): 0x79ba5097');
+  console.log('Finalize both 2-step transfers by creating 2 Governance proposals:');
+  console.log(`  Proposal 1 target: ${LIVE_ADDRESSES.communityDistributor} | calldata: 0x79ba5097`);
+  console.log(`  Proposal 2 target: ${LIVE_ADDRESSES.vault300y} | calldata: 0x79ba5097`);
+  console.log('Safety Note: 1-step contracts (HimexPublicValidatorRegistry & HimexValidatorDelegation) were left untouched.');
+  console.log('Transfer them only AFTER your first Governance proposal votes, queues, and executes successfully.');
+  console.log(`Save to VPS .env: VITE_HIMEX_GOVERNANCE_ADDRESS=${govAddr}`);
 }
 
 async function deployCommunityDistributor(provider) {
@@ -534,6 +692,10 @@ async function main() {
     await deployGovernance(provider);
     return;
   }
+  if (ACTION === 'setup-governance-all') {
+    await setupGovernanceAll(provider);
+    return;
+  }
   if (ACTION === 'deploy-community-distributor') {
     await deployCommunityDistributor(provider);
     return;
@@ -543,7 +705,7 @@ async function main() {
     return;
   }
 
-  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | setup-community-all | deploy-governance`);
+  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | setup-community-all | deploy-governance | setup-governance-all`);
 }
 
 main().catch((err) => {

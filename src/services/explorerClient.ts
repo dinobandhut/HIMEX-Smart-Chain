@@ -984,7 +984,7 @@ export class TataExplorerClient {
       const upstreamWei = feeData?.gasPrice ?? defaultGasPriceWei;
       const effectiveWei = upstreamWei > 0n ? upstreamWei : defaultGasPriceWei;
       return {
-        transferFeeUsdt: '0.25',
+        transferFeeUsdt: '0.000001',
         hmxPriceUsdt: '0.001',
         transferGasLimit: 21_000,
         configuredGasPriceWei: defaultGasPriceWei.toString(10),
