@@ -747,7 +747,7 @@ async function deployCommunityV2(provider) {
       newIdx += 1;
     }
     if (idsToScore.length > 0) {
-      const tx = await v2.batchUpdateScores(idsToScore, scoresToSet, gasOverrides);
+      const tx = await v2.batchUpdateScores(idsToScore, scoresToSet, { ...gasOverrides, gasLimit: 250_000n });
       console.log(`  Copied scores [${idsToScore.join(', ')}] tx: ${tx.hash}`);
       await tx.wait();
     }
