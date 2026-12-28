@@ -16,7 +16,12 @@
  *   #    for Community Distributor (owner + scorer) and Genesis Vault 300Y:
  *   ACTION=setup-governance-all node contracts/script/setup-live-chain.mjs
  *
- *   # 5. Permissionlessly release currently vested HMX from bound pools:
+ *   # 5. Deploy V2 Community Distributor (with permissionless 24h auto-push payoutAll()),
+ *   #    migrate the 3 live nodes, hand scorer & 2-step ownership to Governance,
+ *   #    and print the Vault Pool 2 scheduleTargetChange calldata:
+ *   ACTION=deploy-community-v2 node contracts/script/setup-live-chain.mjs
+ *
+ *   # 6. Permissionlessly release currently vested HMX from bound pools:
  *   ACTION=release-all node contracts/script/setup-live-chain.mjs
  *
  * Security:
@@ -669,6 +674,123 @@ async function setupCommunityAll(provider) {
   console.log('Note: Backup/Archive role is NOT registered yet because your current Geth node is pruned full mode (no block #0 archive state).');
 }
 
+async function deployCommunityV2(provider) {
+  const { default: solc } = await import('solc');
+  const solPath = path.join(REPO_ROOT, 'contracts/src/core/HimexCommunityRewardDistributorV2.sol');
+  const source = fs.readFileSync(solPath, 'utf8');
+  const input = {
+    language: 'Solidity',
+    sources: { 'HimexCommunityRewardDistributorV2.sol': { content: source } },
+    settings: {
+      evmVersion: 'cancun',
+      optimizer: { enabled: true, runs: 200 },
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
+    },
+  };
+  const output = JSON.parse(solc.compile(JSON.stringify(input)));
+  const errors = (output.errors || []).filter((e) => e.severity === 'error');
+  if (errors.length > 0) {
+    throw new Error(`Solidity compile failed:\n${errors.map((e) => e.formattedMessage).join('\n')}`);
+  }
+  const artifact = output.contracts['HimexCommunityRewardDistributorV2.sol'].HimexCommunityRewardDistributorV2;
+  const abi = artifact.abi;
+  const bytecode = `0x${artifact.evm.bytecode.object}`;
+
+  const wallet = await promptPrivateKey(provider);
+  const gasOverrides = await getGasOverrides(provider);
+
+  // Detect live Governance contract (defaults to deployed 0x0c7bDEd902F6ce4AC0Ad070B361541618fA75500 if present)
+  const candidateGov = (GOVERNANCE_ADDRESS || '0x0c7bDEd902F6ce4AC0Ad070B361541618fA75500').trim();
+  let govAddr = '';
+  if (ethers.isAddress(candidateGov)) {
+    const gCode = await provider.getCode(candidateGov);
+    if (gCode && gCode !== '0x') govAddr = candidateGov;
+  }
+
+  console.log('\n1/4 Deploying HimexCommunityRewardDistributorV2 (24h auto-push payouts) ...');
+  const factory = new ethers.ContractFactory(abi, bytecode, wallet);
+  const deployed = await factory.deploy(wallet.address, wallet.address, gasOverrides);
+  console.log('  tx:', deployed.deploymentTransaction()?.hash);
+  await deployed.waitForDeployment();
+  const v2Addr = await deployed.getAddress();
+  console.log('  DEPLOYED V2:', v2Addr);
+
+  console.log('\n2/4 Migrating registered nodes & scores from V1 distributor ...');
+  const v1Addr = LIVE_ADDRESSES.communityDistributor;
+  const v1Code = await provider.getCode(v1Addr);
+  const v2 = new ethers.Contract(v2Addr, abi, wallet);
+  if (v1Code && v1Code !== '0x') {
+    const v1 = new ethers.Contract(
+      v1Addr,
+      ['function getAllNodes() view returns (tuple(uint256 id, address operator, uint8 role, string label, string endpoint, uint256 scoreBps, bool active, uint256 totalEarnedWei, uint256 createdAt, uint256 updatedAt)[])'],
+      provider
+    );
+    const oldNodes = await v1.getAllNodes();
+    const idsToScore = [];
+    const scoresToSet = [];
+    let newIdx = 1;
+    for (const n of oldNodes) {
+      const op = String(n[1]);
+      const role = Number(n[2]);
+      const label = String(n[3]);
+      const endpoint = String(n[4]);
+      const scoreBps = Number(n[5]);
+      const active = Boolean(n[6]);
+      if (!active) continue;
+      const tx = await v2.registerNodeFor(op, role, label, endpoint, gasOverrides);
+      console.log(`  Migrated #${newIdx} ${label} (${op}) tx: ${tx.hash}`);
+      await tx.wait();
+      if (scoreBps > 0) {
+        idsToScore.push(newIdx);
+        scoresToSet.push(scoreBps);
+      }
+      newIdx += 1;
+    }
+    if (idsToScore.length > 0) {
+      const tx = await v2.batchUpdateScores(idsToScore, scoresToSet, gasOverrides);
+      console.log(`  Copied scores [${idsToScore.join(', ')}] tx: ${tx.hash}`);
+      await tx.wait();
+    }
+  } else {
+    console.log('  No existing V1 nodes found — skipping migration.');
+  }
+
+  console.log('\n3/4 Handing scorer & safe 2-step ownership to Governance ...');
+  if (govAddr) {
+    const txS = await v2.setScorer(govAddr, gasOverrides);
+    console.log('  setScorer(gov) tx:', txS.hash);
+    await txS.wait();
+    const txO = await v2.transferOwnership(govAddr, gasOverrides);
+    console.log('  transferOwnership(gov) tx:', txO.hash);
+    await txO.wait();
+    console.log('  Scorer & pendingOwner set to Governance:', govAddr);
+  } else {
+    console.log('  No live Governance address detected — wallet remains owner/scorer.');
+  }
+
+  const vaultIface = new ethers.Interface([
+    'function scheduleTargetChange(uint8 pool, address payable newTarget)',
+    'function executeTargetChange(uint8 pool)',
+  ]);
+  const scheduleCalldata = vaultIface.encodeFunctionData('scheduleTargetChange', [2, v2Addr]);
+  const executeCalldata = vaultIface.encodeFunctionData('executeTargetChange', [2]);
+
+  console.log('\n4/4 === DONE! V2 Auto-Payout Distributor Ready ===');
+  console.log('V2 Distributor Address :', v2Addr);
+  console.log('Next Steps (to switch Vault Pool 2 to V2 safely via 7-day timelock):');
+  console.log(`  1. Schedule Pool 2 -> V2 on Vault (${LIVE_ADDRESSES.vault300y}):`);
+  console.log(`     Calldata: ${scheduleCalldata}`);
+  console.log(`  2. After 7 days, execute Pool 2 -> V2 on Vault (${LIVE_ADDRESSES.vault300y}):`);
+  console.log(`     Calldata: ${executeCalldata}`);
+  if (govAddr) {
+    console.log(`  3. Accept V2 ownership via Governance (${v2Addr}):`);
+    console.log('     Calldata: 0x79ba5097');
+  }
+  console.log(`  4. Start 24h auto-payout keeper pointing to V2:`);
+  console.log(`     COMMUNITY_DISTRIBUTOR_ADDRESS=${v2Addr} node contracts/script/auto-payout-24h.mjs`);
+  console.log(`  5. Save to VPS .env: VITE_HIMEX_COMMUNITY_DISTRIBUTOR_ADDRESS=${v2Addr}`);
+}
+
 async function main() {
   const provider = new ethers.JsonRpcProvider(RPC_URL);
   const net = await provider.getNetwork();
@@ -704,8 +826,12 @@ async function main() {
     await setupCommunityAll(provider);
     return;
   }
+  if (ACTION === 'deploy-community-v2') {
+    await deployCommunityV2(provider);
+    return;
+  }
 
-  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | setup-community-all | deploy-governance | setup-governance-all`);
+  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | setup-community-all | deploy-community-v2 | deploy-governance | setup-governance-all`);
 }
 
 main().catch((err) => {

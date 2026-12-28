@@ -9,12 +9,11 @@ import {
 } from 'ethers';
 import {
   Check,
-  Coins,
+  Clock,
   Copy,
   Plus,
   RefreshCw,
   Rocket,
-  Send,
   Wallet,
 } from 'lucide-react';
 import {
@@ -25,8 +24,11 @@ import {
 } from '../config/chain';
 import {
   HIMEX_COMMUNITY_DISTRIBUTOR_ABI,
-  HIMEX_COMMUNITY_DISTRIBUTOR_BYTECODE,
 } from '../contracts/himexCommunityDistributorArtifact';
+import {
+  HIMEX_COMMUNITY_DISTRIBUTOR_V2_ABI,
+  HIMEX_COMMUNITY_DISTRIBUTOR_V2_BYTECODE,
+} from '../contracts/himexCommunityDistributorV2Artifact';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import { shortHash } from './Formatters';
 
@@ -207,19 +209,19 @@ export function CommunityDistributorCard({
     setBusy(true);
     try {
       const factory = new ContractFactory(
-        HIMEX_COMMUNITY_DISTRIBUTOR_ABI,
-        HIMEX_COMMUNITY_DISTRIBUTOR_BYTECODE,
+        HIMEX_COMMUNITY_DISTRIBUTOR_V2_ABI,
+        HIMEX_COMMUNITY_DISTRIBUTOR_V2_BYTECODE,
         signer
       );
       const deployed = await factory.deploy(walletAccount, walletAccount);
-      setMsg({ kind: 'info', text: 'Deploying HimexCommunityRewardDistributor... confirming on-chain.' });
+      setMsg({ kind: 'info', text: 'Deploying HimexCommunityRewardDistributorV2 (24h auto-payout)... confirming on-chain.' });
       await deployed.waitForDeployment();
       const addr = await deployed.getAddress();
       saveCommunityDistributorAddress(addr);
       setContractAddr(addr);
       setMsg({
         kind: 'ok',
-        text: `Deployed at ${addr}! Now go to Validators → 300-Year Emission Vault → Community RPC & Explorer (3B HMX) and click Bind Target.`,
+        text: `Deployed V2 Auto-Payout Distributor at ${addr}! Schedule Pool 2 target change via Vault 0x0000...8101 (7-day timelock) to activate automatic 24h push payouts to every operator wallet.`,
       });
       await loadState(addr);
     } catch (err) {
@@ -300,7 +302,7 @@ export function CommunityDistributorCard({
       }
       setMsg({
         kind: 'ok',
-        text: `Registered ${toAdd.length} live service(s)! Now set their score (0–100) and click Distribute Available Rewards. (Backup/Archive is left off until a --gcmode=archive node is live.)`,
+        text: `Registered ${toAdd.length} live service(s)! Once scored (0–100), rewards are automatically distributed every 24 hours. (Backup/Archive is left off until a --gcmode=archive node is live.)`,
       });
       await loadState();
     } catch (err) {
@@ -335,44 +337,6 @@ export function CommunityDistributorCard({
     }
   };
 
-  const handleDistribute = async () => {
-    setMsg(null);
-    const signer = await ensureSigner();
-    if (!signer) return;
-    setBusy(true);
-    try {
-      const c = new Contract(contractAddr, HIMEX_COMMUNITY_DISTRIBUTOR_ABI, signer);
-      const tx = await c.distributeAvailable();
-      setMsg({ kind: 'info', text: `Distributing unallocated HMX (${tx.hash.slice(0, 12)}...)` });
-      await tx.wait();
-      setMsg({ kind: 'ok', text: 'Rewards distributed proportionally to all active scored nodes!' });
-      await loadState();
-    } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Distribution failed.' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleClaim = async () => {
-    setMsg(null);
-    const signer = await ensureSigner();
-    if (!signer) return;
-    setBusy(true);
-    try {
-      const c = new Contract(contractAddr, HIMEX_COMMUNITY_DISTRIBUTOR_ABI, signer);
-      const tx = await c.claim();
-      setMsg({ kind: 'info', text: `Claiming rewards (${tx.hash.slice(0, 12)}...)` });
-      await tx.wait();
-      setMsg({ kind: 'ok', text: 'Claimed your earned HMX rewards!' });
-      await loadState();
-    } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Claim failed.' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleCopy = () => {
     if (!contractAddr) return;
     void navigator.clipboard?.writeText(contractAddr);
@@ -398,7 +362,7 @@ export function CommunityDistributorCard({
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md whitespace-nowrap"
         >
           <Rocket className="w-3.5 h-3.5" />
-          <span>{busy ? 'Working...' : 'Deploy 3B Distributor'}</span>
+          <span>{busy ? 'Working...' : 'Deploy V2 Distributor'}</span>
         </button>
       </div>
 
@@ -478,25 +442,11 @@ export function CommunityDistributorCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busy || summary.unallocatedWei === 0n || summary.activeScoredNodes === 0}
-              onClick={() => void handleDistribute()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-md whitespace-nowrap"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Distribute Available Rewards</span>
-            </button>
-            <button
-              type="button"
-              disabled={busy || myClaimableWei === 0n}
-              onClick={() => void handleClaim()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md whitespace-nowrap"
-            >
-              <Coins className="w-3.5 h-3.5" />
-              <span>Claim My HMX</span>
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-1.5">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>Auto-Distribute &amp; Payout Every 24 Hours to Eligible Scored Operators</span>
+            </div>
             {isScorerOrOwner && (
               <button
                 type="button"

@@ -430,7 +430,7 @@ nano .env
 
   const step3RestartFeeSnippet = `cd ~/HIMEX-Smart-Chain && docker compose -f docker-compose.yml -f docker-compose.lowmem.yml up -d --build explorer-api lighthouse-bn lighthouse-vc`;
 
-  const step4DbPriceSnippet = `docker exec -it himex-postgres psql -U himex_indexer -d himex_explorer -c "UPDATE chain_gas_config SET transfer_fee_usdt = 0.000001, hmx_price_usdt = 0.00100000, updated_at = NOW() WHERE id = 1;"`;
+  const step4DbPriceSnippet = `docker exec -it himex-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE chain_gas_config SET transfer_fee_usdt = 0.000001, hmx_price_usdt = 0.00100000, updated_at = NOW() WHERE id = 1;"'`;
 
   const step5VerifySnippet = `curl -sS -X POST https://rpchimex.duckdns.org/rpc -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["latest",false],"id":1}' | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log('block:', parseInt(d.result.number,16), 'baseFeeGwei:', Number(BigInt(d.result.baseFeePerGas))/1e9);"`
 
