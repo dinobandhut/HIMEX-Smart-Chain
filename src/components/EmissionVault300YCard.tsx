@@ -173,7 +173,10 @@ export function EmissionVault300YCard({
       }
       setLoading(true);
       try {
-        const provider = new JsonRpcProvider(rpcUrl);
+        const provider = new JsonRpcProvider(rpcUrl, TATA_CHAIN_CONFIG.chainIdDecimal, {
+          staticNetwork: true,
+          batchMaxCount: 5,
+        });
         const code = await provider.getCode(target);
         if (!code || code === '0x') {
           setValidatorPool(null);

@@ -426,18 +426,19 @@ export const EIP1559_FEE_CONFIG = {
   priorityTipRule: 'Paid directly to Validator --suggested-fee-recipient',
 } as const;
 
+export const DEFAULT_GOVERNANCE_ADDRESS = '0x0c7bDEd902F6ce4AC0Ad070B361541618fA75500';
 const STORAGE_GOVERNANCE_ADDRESS_KEY = 'himex_governance_timelock_address';
 
 export function getSavedGovernanceAddress(): string {
   const envAddr = (import.meta.env.VITE_HIMEX_GOVERNANCE_ADDRESS as string | undefined)?.trim() || '';
-  if (typeof window === 'undefined') return envAddr;
+  if (typeof window === 'undefined') return envAddr || DEFAULT_GOVERNANCE_ADDRESS;
   const params = new URLSearchParams(window.location.search);
   const queryAddr = params.get('governance')?.trim() || '';
   if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
     window.localStorage.setItem(STORAGE_GOVERNANCE_ADDRESS_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_GOVERNANCE_ADDRESS_KEY)?.trim() || envAddr;
+  return window.localStorage.getItem(STORAGE_GOVERNANCE_ADDRESS_KEY)?.trim() || envAddr || DEFAULT_GOVERNANCE_ADDRESS;
 }
 
 export function saveGovernanceAddress(address: string): void {
@@ -451,6 +452,7 @@ export function saveGovernanceAddress(address: string): void {
 }
 
 export const DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS = '0x9D73D938c9940770b0378E94929AEb01Fdd21bDb';
+export const DEFAULT_COMMUNITY_DISTRIBUTOR_V2_ADDRESS = '0x56d2f080Fd4F97aE437210Da2B1e08E3b506DB76';
 const STORAGE_COMMUNITY_DISTRIBUTOR_KEY = 'himex_community_distributor_address';
 
 export function getSavedCommunityDistributorAddress(): string {

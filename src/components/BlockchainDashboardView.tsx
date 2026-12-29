@@ -19,12 +19,18 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS,
+  DEFAULT_COMMUNITY_DISTRIBUTOR_V2_ADDRESS,
+  DEFAULT_DEPOSIT_CONTRACT_ADDRESS,
+  DEFAULT_QUANTUM_SHIELD_ADDRESS,
+  DEFAULT_WHMX_ADDRESS,
   EMISSION_300Y_CONFIG,
   PUBLIC_VALIDATOR_REQUIRED_USDT,
   TATA_CHAIN_CONFIG,
   buildExplorerUrl,
   getSavedDelegationAddress,
   getSavedEmissionVault300YAddress,
+  getSavedGovernanceAddress,
   getSavedMinerAddress,
   getSavedPublicValidatorAddress,
   getSavedValidatorManagerAddress,
@@ -226,45 +232,78 @@ export function BlockchainDashboardView({
     const entries: ContractEntry[] = [
       {
         key: 'vault300y',
-        label: 'Genesis 300Y Emission Vault',
-        role: 'Hardened 3-Pool Vault (3B Community + 4B Validator + 3B Mining = 10B HMX)',
+        label: '1. Genesis 300Y Emission Vault (3-Pool)',
+        role: '3B Community + 4B Validator + 3B Mining = 10B HMX locked',
         address: getSavedEmissionVault300YAddress(),
       },
       {
         key: 'owner',
-        label: 'Owner Governance',
-        role: '0 HMX genesis premine — contract binding & timelocked admin only',
+        label: '2. Owner Wallet',
+        role: '0 HMX genesis premine — live fee-recipient & initial deployer',
         address: TATA_CHAIN_CONFIG.ownerAddress,
       },
       {
-        key: 'miner',
-        label: 'HimexPoWMiner',
-        role: 'PoW / mobile mining reward distribution contract',
-        address: getSavedMinerAddress(),
+        key: 'governance',
+        label: '3. HimexGovernanceTimelock',
+        role: '24h voting + 24h timelock community governance contract',
+        address: getSavedGovernanceAddress(),
       },
       {
         key: 'delegation',
-        label: 'HimexValidatorDelegation',
-        role: 'Public HMX delegation & staking pool contract',
+        label: '4. HimexValidatorDelegation (Pool 0)',
+        role: 'Public HMX delegation & staking pool (4B HMX cap · 12% APR)',
         address: getSavedDelegationAddress(),
       },
       {
+        key: 'miner',
+        label: '5. HimexPoWMiner (Pool 1)',
+        role: 'PoW / mobile mining reward pool (3B HMX cap)',
+        address: getSavedMinerAddress(),
+      },
+      {
+        key: 'communityV1',
+        label: '6. Community Distributor V1 (Pool 2 Live)',
+        role: 'Live RPC, Explorer & Full Node reward distributor',
+        address: DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS,
+      },
+      {
+        key: 'communityV2',
+        label: '7. Community Distributor V2 (Auto-Payout)',
+        role: 'Upgraded 24h auto-push payoutAll() contract (pending 7d switch)',
+        address: DEFAULT_COMMUNITY_DISTRIBUTOR_V2_ADDRESS,
+      },
+      {
+        key: 'publicRegistry',
+        label: '8. HimexPublicValidatorRegistry',
+        role: `External validator bond registry ($${PUBLIC_VALIDATOR_REQUIRED_USDT.toLocaleString()} USDT eq.)`,
+        address: getSavedPublicValidatorAddress(),
+      },
+      {
         key: 'validatorManager',
-        label: 'HimexValidatorManager',
+        label: '9. HimexValidatorManager',
         role: 'Validator reward accounting & management',
         address: getSavedValidatorManagerAddress(),
       },
+      {
+        key: 'depositContract',
+        label: '10. DepositContract (Beacon PoS)',
+        role: 'Consensus deposit contract (0x01 auto-withdrawal)',
+        address: DEFAULT_DEPOSIT_CONTRACT_ADDRESS,
+      },
+      {
+        key: 'quantumShield',
+        label: '11. HimexQuantumShield',
+        role: 'Post-quantum signature commitment verifier',
+        address: DEFAULT_QUANTUM_SHIELD_ADDRESS,
+      },
+      {
+        key: 'whmx',
+        label: '12. WHMX (Wrapped HMX)',
+        role: 'ERC-20 wrapped native HMX token contract',
+        address: DEFAULT_WHMX_ADDRESS,
+      },
     ];
-    const publicRegistry = getSavedPublicValidatorAddress();
-    if (publicRegistry && /^0x[0-9a-fA-F]{40}$/.test(publicRegistry)) {
-      entries.push({
-        key: 'publicRegistry',
-        label: 'HimexPublicValidatorRegistry',
-        role: `External validator bond registry ($${PUBLIC_VALIDATOR_REQUIRED_USDT.toLocaleString()} USDT eq.)`,
-        address: publicRegistry,
-      });
-    }
-    return entries;
+    return entries.filter((e) => /^0x[0-9a-fA-F]{40}$/.test(e.address));
   }, []);
 
   const fetchCustomLinks = useCallback(async () => {
@@ -1102,20 +1141,58 @@ export function BlockchainDashboardView({
 
       {/* Official Protocol & Contract Addresses */}
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Official Protocol &amp; Smart Contract Addresses
+              Official Protocol &amp; Smart Contract Addresses ({contracts.length})
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              On-chain balances are queried directly from {rpcUrl} when reachable.
+              All live Chain 810161 addresses listed row by row. Balances queried directly from {rpcUrl}.
             </p>
           </div>
           {balanceRefreshing && (
             <span className="text-xs text-slate-500 font-mono">Checking balances...</span>
           )}
         </div>
-        <div className="overflow-x-auto">
+
+        {/* Mobile stacked rows (zero horizontal clipping) */}
+        <div className="md:hidden divide-y divide-slate-200">
+          {contracts.map((item) => {
+            const balWei = balances[item.key];
+            const explorerLink = buildExplorerUrl({ address: item.address.toLowerCase() });
+            return (
+              <div key={item.key} className="p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">{item.label}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{item.role}</div>
+                  </div>
+                  <div className="font-mono text-xs font-semibold tabular-nums text-emerald-800 whitespace-nowrap shrink-0">
+                    {balWei !== undefined ? formatTata(balWei, 4) : '—'}
+                  </div>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 font-mono text-[11px] text-slate-800 break-all">
+                  {item.address}
+                </div>
+                <div className="flex items-center gap-2">
+                  <CopyBtn value={item.address} label="Copy" />
+                  <a
+                    href={explorerLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-700 hover:text-teal-900 border border-slate-200 rounded bg-white hover:bg-slate-50 whitespace-nowrap"
+                  >
+                    <span>Explorer</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop row-by-row table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500 border-b border-slate-200">
               <tr>
@@ -1136,8 +1213,7 @@ export function BlockchainDashboardView({
                       <div className="text-xs text-slate-500 mt-0.5">{item.role}</div>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-xs text-slate-800 align-top">
-                      <span className="hidden sm:inline">{item.address}</span>
-                      <span className="sm:hidden">{shortHash(item.address, 8, 6)}</span>
+                      {item.address}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-right text-slate-900 align-top whitespace-nowrap">
                       {balWei !== undefined ? formatTata(balWei, 4) : '—'}
