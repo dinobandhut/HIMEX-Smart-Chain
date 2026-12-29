@@ -285,6 +285,7 @@ export function BlockchainDashboardView({
     try {
       const provider = new JsonRpcProvider(rpcUrl, TATA_CHAIN_CONFIG.chainIdDecimal, {
         staticNetwork: true,
+        batchMaxCount: 5,
       });
       const results = await Promise.allSettled(
         contracts.map((c) => provider.getBalance(c.address))

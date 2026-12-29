@@ -254,16 +254,29 @@ export const DEFAULT_PUBLIC_VALIDATOR_ADDRESS = '0xB4b1191FBbD4184D86053a171848C
 export const PUBLIC_VALIDATOR_REQUIRED_USDT = 5500;
 const STORAGE_PUBLIC_VALIDATOR_KEY = 'himex_public_validator_registry_address';
 
+const STALE_PUBLIC_VALIDATOR_PREFIX = '0x511351';
+const STALE_PUBLIC_VALIDATOR_SUFFIX = '193bce';
+
 export function getSavedPublicValidatorAddress(): string {
-  const envAddr = (import.meta.env.VITE_HIMEX_PUBLIC_VALIDATOR_ADDRESS as string | undefined)?.trim() || '';
+  const rawEnv = (import.meta.env.VITE_HIMEX_PUBLIC_VALIDATOR_ADDRESS as string | undefined)?.trim() || '';
+  const isStale = (addr: string) => {
+    const low = addr.toLowerCase();
+    return low.startsWith(STALE_PUBLIC_VALIDATOR_PREFIX) && low.endsWith(STALE_PUBLIC_VALIDATOR_SUFFIX);
+  };
+  const envAddr = rawEnv && !isStale(rawEnv) ? rawEnv : '';
   if (typeof window === 'undefined') return envAddr || DEFAULT_PUBLIC_VALIDATOR_ADDRESS;
   const params = new URLSearchParams(window.location.search);
   const queryAddr = params.get('publicValidator')?.trim() || '';
-  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr) && !isStale(queryAddr)) {
     window.localStorage.setItem(STORAGE_PUBLIC_VALIDATOR_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_PUBLIC_VALIDATOR_KEY)?.trim() || envAddr || DEFAULT_PUBLIC_VALIDATOR_ADDRESS;
+  const saved = window.localStorage.getItem(STORAGE_PUBLIC_VALIDATOR_KEY)?.trim() || '';
+  if (saved && isStale(saved)) {
+    window.localStorage.removeItem(STORAGE_PUBLIC_VALIDATOR_KEY);
+    return envAddr || DEFAULT_PUBLIC_VALIDATOR_ADDRESS;
+  }
+  return saved || envAddr || DEFAULT_PUBLIC_VALIDATOR_ADDRESS;
 }
 
 export function savePublicValidatorAddress(address: string): void {
@@ -367,16 +380,26 @@ export const EMISSION_VAULT_300Y_POOL_CAP_HMX = EMISSION_300Y_CONFIG.poolCapHmx;
 export const EMISSION_VAULT_300Y_YEARS = EMISSION_300Y_CONFIG.years;
 const STORAGE_EMISSION_VAULT_300Y_KEY = 'himex_emission_vault_300y_address';
 
+const STALE_VAULT_300Y_ADDRESSES = new Set([
+  '0x06411ac137253738e2df8652b0d7fe88241b6b83', // previous non-genesis vault deployment (0 HMX)
+]);
+
 export function getSavedEmissionVault300YAddress(): string {
-  const envAddr = (import.meta.env.VITE_HIMEX_EMISSION_VAULT_300Y_ADDRESS as string | undefined)?.trim() || '';
+  const rawEnv = (import.meta.env.VITE_HIMEX_EMISSION_VAULT_300Y_ADDRESS as string | undefined)?.trim() || '';
+  const envAddr = rawEnv && !STALE_VAULT_300Y_ADDRESSES.has(rawEnv.toLowerCase()) ? rawEnv : '';
   if (typeof window === 'undefined') return envAddr || DEFAULT_EMISSION_VAULT_300Y_ADDRESS;
   const params = new URLSearchParams(window.location.search);
   const queryAddr = params.get('vault300y')?.trim() || '';
-  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr) && !STALE_VAULT_300Y_ADDRESSES.has(queryAddr.toLowerCase())) {
     window.localStorage.setItem(STORAGE_EMISSION_VAULT_300Y_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_EMISSION_VAULT_300Y_KEY)?.trim() || envAddr || DEFAULT_EMISSION_VAULT_300Y_ADDRESS;
+  const saved = window.localStorage.getItem(STORAGE_EMISSION_VAULT_300Y_KEY)?.trim() || '';
+  if (saved && STALE_VAULT_300Y_ADDRESSES.has(saved.toLowerCase())) {
+    window.localStorage.removeItem(STORAGE_EMISSION_VAULT_300Y_KEY);
+    return envAddr || DEFAULT_EMISSION_VAULT_300Y_ADDRESS;
+  }
+  return saved || envAddr || DEFAULT_EMISSION_VAULT_300Y_ADDRESS;
 }
 
 export function saveEmissionVault300YAddress(address: string): void {
