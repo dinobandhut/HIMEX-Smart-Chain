@@ -10,10 +10,12 @@ import {
 import {
   Check,
   Clock,
+  Coins,
   Copy,
   Plus,
   RefreshCw,
   Rocket,
+  Send,
   Wallet,
 } from 'lucide-react';
 import {
@@ -337,6 +339,44 @@ export function CommunityDistributorCard({
     }
   };
 
+  const handleDistribute = async () => {
+    setMsg(null);
+    const signer = await ensureSigner();
+    if (!signer) return;
+    setBusy(true);
+    try {
+      const c = new Contract(contractAddr, HIMEX_COMMUNITY_DISTRIBUTOR_ABI, signer);
+      const tx = await c.distributeAvailable();
+      setMsg({ kind: 'info', text: `Distributing unallocated HMX (${tx.hash.slice(0, 12)}...)` });
+      await tx.wait();
+      setMsg({ kind: 'ok', text: 'Rewards distributed proportionally to all active scored nodes!' });
+      await loadState();
+    } catch (err) {
+      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Distribution failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClaim = async () => {
+    setMsg(null);
+    const signer = await ensureSigner();
+    if (!signer) return;
+    setBusy(true);
+    try {
+      const c = new Contract(contractAddr, HIMEX_COMMUNITY_DISTRIBUTOR_ABI, signer);
+      const tx = await c.claim();
+      setMsg({ kind: 'info', text: `Claiming rewards (${tx.hash.slice(0, 12)}...)` });
+      await tx.wait();
+      setMsg({ kind: 'ok', text: 'Claimed your earned HMX rewards!' });
+      await loadState();
+    } catch (err) {
+      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Claim failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCopy = () => {
     if (!contractAddr) return;
     void navigator.clipboard?.writeText(contractAddr);
@@ -442,22 +482,42 @@ export function CommunityDistributorCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-1.5">
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              <span>Auto-Distribute &amp; Payout Every 24 Hours to Eligible Scored Operators</span>
-            </div>
-            {isScorerOrOwner && (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => void handleQuickRegisterLiveRoles()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 rounded-md whitespace-nowrap"
+                disabled={busy || summary.unallocatedWei === 0n || summary.activeScoredNodes === 0}
+                onClick={() => void handleDistribute()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-md whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Live RPC, Explorer &amp; Node</span>
+                <Send className="w-3.5 h-3.5" />
+                <span>Distribute Available Rewards</span>
               </button>
-            )}
+              <button
+                type="button"
+                disabled={busy || myClaimableWei === 0n}
+                onClick={() => void handleClaim()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md whitespace-nowrap"
+              >
+                <Coins className="w-3.5 h-3.5" />
+                <span>Claim My HMX</span>
+              </button>
+              {isScorerOrOwner && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleQuickRegisterLiveRoles()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 rounded-md whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Live RPC, Explorer &amp; Node</span>
+                </button>
+              )}
+            </div>
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-800">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>Open to all users anytime, plus automated payout runs every 24 hours.</span>
+            </div>
           </div>
 
           {/* On-Chain Registration Form */}
