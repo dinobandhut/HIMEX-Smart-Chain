@@ -21,7 +21,11 @@
  *   #    and print the Vault Pool 2 scheduleTargetChange calldata:
  *   ACTION=deploy-community-v2 node contracts/script/setup-live-chain.mjs
  *
- *   # 6. Permissionlessly release currently vested HMX from bound pools:
+ *   # 6. Deploy Pool 0 Validator Reward Distributor (equal 50.7370 HMX/block auto-push split
+ *   #    across all 4 genesis validators + future external validators):
+ *   ACTION=deploy-validator-pool-distributor node contracts/script/setup-live-chain.mjs
+ *
+ *   # 7. Permissionlessly release currently vested HMX from bound pools:
  *   ACTION=release-all node contracts/script/setup-live-chain.mjs
  *
  * Security:
@@ -791,6 +795,124 @@ async function deployCommunityV2(provider) {
   console.log(`  5. Save to VPS .env: VITE_HIMEX_COMMUNITY_DISTRIBUTOR_ADDRESS=${v2Addr}`);
 }
 
+async function deployValidatorPoolDistributor(provider) {
+  const { default: solc } = await import('solc');
+  const solPath = path.join(REPO_ROOT, 'contracts/src/core/HimexValidatorPoolDistributor.sol');
+  const source = fs.readFileSync(solPath, 'utf8');
+  const input = {
+    language: 'Solidity',
+    sources: { 'HimexValidatorPoolDistributor.sol': { content: source } },
+    settings: {
+      evmVersion: 'cancun',
+      optimizer: { enabled: true, runs: 200 },
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
+    },
+  };
+  const output = JSON.parse(solc.compile(JSON.stringify(input)));
+  const errors = (output.errors || []).filter((e) => e.severity === 'error');
+  if (errors.length > 0) {
+    throw new Error(`Solidity compile failed:\n${errors.map((e) => e.formattedMessage).join('\n')}`);
+  }
+  const artifact = output.contracts['HimexValidatorPoolDistributor.sol'].HimexValidatorPoolDistributor;
+  const abi = artifact.abi;
+  const bytecode = `0x${artifact.evm.bytecode.object}`;
+
+  const wallet = await promptPrivateKey(provider);
+  const gasOverrides = await getGasOverrides(provider);
+
+  const candidateGov = (GOVERNANCE_ADDRESS || '0x0c7bDEd902F6ce4AC0Ad070B361541618fA75500').trim();
+  let govAddr = '';
+  if (ethers.isAddress(candidateGov)) {
+    const gCode = await provider.getCode(candidateGov);
+    if (gCode && gCode !== '0x') govAddr = candidateGov;
+  }
+
+  // Verified live genesis validators (#0-#3), refreshed dynamically from Explorer API when reachable.
+  let validators = [
+    { index: 0, pubkey: '0xa51bfe38d58aa26390e5c74fc9feb910436009cefe856ec1308aff33b6ac96dd06d07b6fa82ef03805a77bb1c7e013cc', wallet: '0x3f48248FFE235a5205d1D781fB6c852c71fc1556' },
+    { index: 1, pubkey: '0xb89e6f5ffb1bb5d8495a2fa508d5e4e6586432c327200539a7729e8814aa78718307454bf58f51fd50bea663ee25a583', wallet: '0x3f48248FFE235a5205d1D781fB6c852c71fc1556' },
+    { index: 2, pubkey: '0x9409538fedfd90b22719144de5187f45d7e37be7af00d599cc5c337c7d7c5d416cc2d2fb45d00e7bfca610dd7e2c778a', wallet: '0x3f48248FFE235a5205d1D781fB6c852c71fc1556' },
+    { index: 3, pubkey: '0xb0c7492f8a5f19b8b297881852d0ab1130720bf78849186922bd0cae26e204785153c53378ac09ab394e66620f6c941e', wallet: '0x3f48248FFE235a5205d1D781fB6c852c71fc1556' },
+  ];
+  try {
+    const res = await fetch('https://explorerhimex.duckdns.org/api/v1/validators');
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data?.validators) && data.validators.length > 0) {
+        validators = data.validators
+          .filter((v) => String(v.status || '').startsWith('active'))
+          .map((v) => {
+            const wc = String(v.withdrawal_credentials || '');
+            const derived = wc.length >= 42 ? `0x${wc.slice(-40)}` : '0x3f48248FFE235a5205d1D781fB6c852c71fc1556';
+            return {
+              index: Number(v.validator_index),
+              pubkey: String(v.pubkey),
+              wallet: ethers.isAddress(derived) ? ethers.getAddress(derived) : '0x3f48248FFE235a5205d1D781fB6c852c71fc1556',
+            };
+          });
+      }
+    }
+  } catch {
+    // Use verified fallback list above
+  }
+
+  console.log('\n1/4 Deploying HimexValidatorPoolDistributor (Pool 0 equal 24h auto-push) ...');
+  const factory = new ethers.ContractFactory(abi, bytecode, wallet);
+  const deployed = await factory.deploy(wallet.address, wallet.address, gasOverrides);
+  console.log('  tx:', deployed.deploymentTransaction()?.hash);
+  await deployed.waitForDeployment();
+  const distAddr = await deployed.getAddress();
+  console.log('  DEPLOYED:', distAddr);
+
+  console.log(`\n2/4 Registering ${validators.length} active validator(s) with equal weight (10000 bps each) ...`);
+  const valDist = new ethers.Contract(distAddr, abi, wallet);
+  const indices = validators.map((v) => v.index);
+  const wallets = validators.map((v) => v.wallet);
+  const hashes = validators.map((v) => ethers.keccak256(v.pubkey));
+  const labels = validators.map((v) => `Genesis Validator #${v.index}`);
+  const weights = validators.map(() => 10_000);
+  const txAdd = await valDist.batchAddValidators(indices, wallets, hashes, labels, weights, {
+    ...gasOverrides,
+    gasLimit: 900_000n,
+  });
+  console.log('  batchAddValidators tx:', txAdd.hash);
+  await txAdd.wait();
+  console.log(`  Registered ${validators.length} validator(s) OK`);
+
+  console.log('\n3/4 Handing manager & safe 2-step ownership to Governance ...');
+  if (govAddr) {
+    const txM = await valDist.setManager(govAddr, { ...gasOverrides, gasLimit: 120_000n });
+    console.log('  setManager(gov) tx:', txM.hash);
+    await txM.wait();
+    const txO = await valDist.transferOwnership(govAddr, { ...gasOverrides, gasLimit: 120_000n });
+    console.log('  transferOwnership(gov) tx:', txO.hash);
+    await txO.wait();
+    console.log('  Manager & pendingOwner set to Governance:', govAddr);
+  } else {
+    console.log('  No live Governance detected — wallet remains owner/manager.');
+  }
+
+  const vaultIface = new ethers.Interface([
+    'function scheduleTargetChange(uint8 pool, address payable newTarget)',
+    'function executeTargetChange(uint8 pool)',
+  ]);
+  const scheduleCalldata = vaultIface.encodeFunctionData('scheduleTargetChange', [0, distAddr]);
+  const executeCalldata = vaultIface.encodeFunctionData('executeTargetChange', [0]);
+
+  console.log('\n4/4 === DONE! Validator Pool 0 Distributor Ready ===');
+  console.log('Validator Pool Distributor :', distAddr);
+  console.log(`  1. Schedule Pool 0 -> New Distributor on Vault (${LIVE_ADDRESSES.vault300y}):`);
+  console.log(`     Calldata: ${scheduleCalldata}`);
+  console.log(`  2. After 7 days, execute Pool 0 -> New Distributor on Vault (${LIVE_ADDRESSES.vault300y}):`);
+  console.log(`     Calldata: ${executeCalldata}`);
+  if (govAddr) {
+    console.log(`  3. Accept ownership via Governance (${distAddr}):`);
+    console.log('     Calldata: 0x79ba5097');
+  }
+  console.log(`  4. Add to .env for 24h auto-payout keeper:`);
+  console.log(`     VALIDATOR_POOL_DISTRIBUTOR_ADDRESS=${distAddr}`);
+}
+
 async function main() {
   const provider = new ethers.JsonRpcProvider(RPC_URL);
   const net = await provider.getNetwork();
@@ -830,8 +952,12 @@ async function main() {
     await deployCommunityV2(provider);
     return;
   }
+  if (ACTION === 'deploy-validator-pool-distributor') {
+    await deployValidatorPoolDistributor(provider);
+    return;
+  }
 
-  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | setup-community-all | deploy-community-v2 | deploy-governance | setup-governance-all`);
+  throw new Error(`Unknown ACTION="${ACTION}". Use: status | bind-and-release | release-all | deploy-community-distributor | setup-community-all | deploy-community-v2 | deploy-validator-pool-distributor | deploy-governance | setup-governance-all`);
 }
 
 main().catch((err) => {

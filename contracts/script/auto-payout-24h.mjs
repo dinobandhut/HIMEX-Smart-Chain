@@ -33,6 +33,7 @@ const EXPECTED_CHAIN_ID = 810161n;
 const RPC_URL = (process.env.RPC_URL || 'https://rpchimex.duckdns.org/rpc').trim();
 const VAULT_ADDRESS = (process.env.VAULT_ADDRESS || '0x0000000000000000000000000000000000008101').trim();
 const DISTRIBUTOR_ADDRESS = (process.env.COMMUNITY_DISTRIBUTOR_ADDRESS || '0x9D73D938c9940770b0378E94929AEb01Fdd21bDb').trim();
+const VALIDATOR_POOL_DISTRIBUTOR_ADDRESS = (process.env.VALIDATOR_POOL_DISTRIBUTOR_ADDRESS || '').trim();
 const INTERVAL_HOURS = Math.max(0.1, Number(process.env.INTERVAL_HOURS || '24'));
 const RUN_ONCE = process.argv.includes('--once');
 const MIN_RELEASE_HMX = Number(process.env.MIN_RELEASE_HMX || '1');
@@ -192,6 +193,35 @@ async function runCycle(provider, wallet) {
       const pending = BigInt(await dist.claimableWei(op));
       if (pending > 0n) {
         console.log(`      [INFO] External operator ${op} has ${fmtHmx(pending)} HMX ready (V1 requires operator claim or V2 upgrade).`);
+      }
+    }
+  }
+
+  // Step 4 (optional): Pool 0 Validator Pool Distributor auto-payout
+  if (VALIDATOR_POOL_DISTRIBUTOR_ADDRESS && ethers.isAddress(VALIDATOR_POOL_DISTRIBUTOR_ADDRESS)) {
+    const valCode = await provider.getCode(VALIDATOR_POOL_DISTRIBUTOR_ADDRESS);
+    if (valCode && valCode !== '0x') {
+      const valDist = new ethers.Contract(VALIDATOR_POOL_DISTRIBUTOR_ADDRESS, DISTRIBUTOR_ABI, wallet);
+      const valSummary = await valDist.getSummary();
+      const valUnalloc = BigInt(valSummary[1]);
+      const valActive = Number(valSummary[7]);
+      if (valUnalloc > 0n && valActive > 0) {
+        const gas = await getGasOverrides(provider);
+        console.log(`  4/4 Distributing ${fmtHmx(valUnalloc)} HMX across ${valActive} active validator(s) ...`);
+        const tx = await valDist.distributeAvailable({ ...gas, gasLimit: 350_000n });
+        await tx.wait();
+        console.log(`      validator pool distributed OK (tx: ${tx.hash})`);
+      }
+      const valFresh = await valDist.getSummary();
+      const valClaimable = BigInt(valFresh[2]);
+      if (valClaimable > 0n) {
+        const gas = await getGasOverrides(provider);
+        console.log(`  4/4 Pushing ${fmtHmx(valClaimable)} HMX to active validator payout wallet(s) ...`);
+        const tx = await valDist.payoutAll({ ...gas, gasLimit: 500_000n });
+        await tx.wait();
+        console.log(`      validator payoutAll OK (tx: ${tx.hash})`);
+      } else {
+        console.log('  4/4 Validator pool ready — 0 HMX pending payout right now.');
       }
     }
   }
