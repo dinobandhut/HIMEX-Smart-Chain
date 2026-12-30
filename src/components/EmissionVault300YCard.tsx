@@ -21,6 +21,7 @@ import {
   Rocket,
   Send,
   Share2,
+  Unlock,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -400,6 +401,32 @@ export function EmissionVault300YCard({
     } catch (err: unknown) {
       const e = err as { shortMessage?: string; message?: string };
       setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Binding target contract failed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReleaseAll = async () => {
+    setMsg(null);
+    if (!isAddress(vaultAddr.trim())) return;
+    setBusy(true);
+    try {
+      const signer = await ensureSigner();
+      const gasPrice = await getEffectiveGasPriceWei();
+      const abi = isThreePoolLive ? HIMEX_EMISSION_VAULT_300Y_3POOL_ABI : HIMEX_EMISSION_VAULT_300Y_ABI;
+      const vault = new Contract(vaultAddr.trim(), abi as InterfaceAbi, signer);
+      setMsg({ type: 'info', text: 'Confirm releasing currently vested HMX to reward pools...' });
+      const tx = await vault.releaseAll({ gasPrice });
+      await tx.wait();
+      setMsg({
+        type: 'success',
+        text: `Released vested HMX to bound reward contracts (tx: ${shortHash(tx.hash, 8, 6)}).`,
+      });
+      await loadVaultStatus(vaultAddr.trim());
+      await onRefreshWallet();
+    } catch (err: unknown) {
+      const e = err as { shortMessage?: string; message?: string };
+      setMsg({ type: 'error', text: e?.shortMessage || e?.message || 'Nothing releasable yet or tx failed.' });
     } finally {
       setBusy(false);
     }
@@ -869,16 +896,27 @@ export function EmissionVault300YCard({
         )}
       </div>
 
-      {/* Automated 24-Hour Release Status */}
+      {/* Permissionless Release (open to all users + 24h auto-release) */}
       {vaultOwner && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs">
-          <div className="text-slate-600">
-            Total vested &amp; queued for next 24h auto-release:{' '}
-            <span className="font-mono font-semibold text-teal-800">{formatHmx(totalReleasable, 4)} HMX</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
+          <div className="space-y-0.5">
+            <div className="text-slate-600">
+              Total vested &amp; ready to send:{' '}
+              <span className="font-mono font-semibold text-teal-800">{formatHmx(totalReleasable, 4)} HMX</span>
+            </div>
+            <div className="text-[11px] text-emerald-800">
+              Permissionless — any user can click Release anytime, plus auto-release runs every 24h.
+            </div>
           </div>
-          <span className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1">
-            Auto-Release Every 24 Hours (No Manual Claim)
-          </span>
+          <button
+            type="button"
+            disabled={busy || totalReleasable === 0n}
+            onClick={() => void handleReleaseAll()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md whitespace-nowrap"
+          >
+            <Unlock className="w-3.5 h-3.5" />
+            <span>Release Vested HMX</span>
+          </button>
         </div>
       )}
 
