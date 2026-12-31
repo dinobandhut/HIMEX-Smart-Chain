@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AbiCoder,
   BrowserProvider,
   Contract,
   JsonRpcProvider,
   formatEther,
+  getAddress,
   isAddress,
   keccak256,
+  toBeHex,
 } from 'ethers';
 import {
+  ArrowRightLeft,
   Check,
   Clock,
   Coins,
@@ -19,6 +23,7 @@ import {
 } from 'lucide-react';
 import {
   TATA_CHAIN_CONFIG,
+  getSavedEmissionVault300YAddress,
   getSavedEndpoints,
   getSavedValidatorPoolDistributorAddress,
   saveValidatorPoolDistributorAddress,
@@ -26,6 +31,22 @@ import {
 import { HIMEX_VALIDATOR_POOL_DISTRIBUTOR_ABI } from '../contracts/himexValidatorPoolDistributorArtifact';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import { shortHash } from './Formatters';
+
+const VAULT_POOL0_ABI = [
+  'function owner() view returns (address)',
+  'function getPoolStatus(uint8 pool) view returns (address target, uint256 fundedWei, uint256 releasedWei, uint256 vestedWei, uint256 releasableWei, uint256 remainingLockedWei, uint256 remainingCapWei, uint256 startTime, uint256 unlockEndTime, uint256 era, uint256 currentEraBlockRewardWei, uint256 nextHalvingTime)',
+  'function scheduleTargetChange(uint8 pool, address payable newTarget)',
+  'function executeTargetChange(uint8 pool)',
+];
+
+interface VaultPool0Routing {
+  vaultAddr: string;
+  vaultOwner: string;
+  currentTarget: string;
+  pendingTarget: string;
+  pendingEta: number;
+  chainNow: number;
+}
 
 interface ValidatorPoolEntry {
   id: number;
@@ -116,11 +137,19 @@ export function ValidatorPoolDistributorCard({
   const [summary, setSummary] = useState<PoolSummaryState | null>(null);
   const [entries, setEntries] = useState<ValidatorPoolEntry[]>([]);
   const [myClaimableWei, setMyClaimableWei] = useState<bigint>(0n);
+  const [vaultRouting, setVaultRouting] = useState<VaultPool0Routing | null>(null);
 
   const isManagerOrOwner =
     Boolean(walletAccount) &&
     ((contractOwner && walletAccount!.toLowerCase() === contractOwner.toLowerCase()) ||
       (contractManager && walletAccount!.toLowerCase() === contractManager.toLowerCase()));
+
+  const isVaultOwner =
+    Boolean(walletAccount) &&
+    !isReadOnly &&
+    Boolean(activeProvider) &&
+    Boolean(vaultRouting?.vaultOwner) &&
+    walletAccount!.toLowerCase() === vaultRouting!.vaultOwner.toLowerCase();
 
   const loadState = useCallback(
     async (addrOverride?: string) => {
@@ -196,6 +225,34 @@ export function ValidatorPoolDistributorCard({
           setMyClaimableWei(BigInt(claimable));
         } else {
           setMyClaimableWei(0n);
+        }
+
+        // Read live Vault Pool 0 routing state (target + 7-day pendingTarget/eta)
+        try {
+          const vaultAddr = getSavedEmissionVault300YAddress();
+          if (isAddress(vaultAddr)) {
+            const v = new Contract(vaultAddr, VAULT_POOL0_ABI, provider);
+            const baseSlot = BigInt(
+              keccak256(AbiCoder.defaultAbiCoder().encode(['uint256', 'uint256'], [0, 3]))
+            );
+            const [vOwner, p0, ptRaw, etaRaw, latestBlock] = await Promise.all([
+              v.owner() as Promise<string>,
+              v.getPoolStatus(0),
+              provider.getStorage(vaultAddr, toBeHex(baseSlot + 4n, 32)),
+              provider.getStorage(vaultAddr, toBeHex(baseSlot + 5n, 32)),
+              provider.getBlock('latest'),
+            ]);
+            setVaultRouting({
+              vaultAddr,
+              vaultOwner: vOwner,
+              currentTarget: String(p0[0]),
+              pendingTarget: getAddress(`0x${ptRaw.slice(-40)}`),
+              pendingEta: Number(BigInt(etaRaw)),
+              chainNow: latestBlock ? Number(latestBlock.timestamp) : Math.floor(Date.now() / 1000),
+            });
+          }
+        } catch {
+          setVaultRouting(null);
         }
       } catch (err) {
         setMsg({
@@ -373,6 +430,64 @@ export function ValidatorPoolDistributorCard({
     }
   };
 
+  const handleSchedulePool0Switch = async () => {
+    setMsg(null);
+    if (!vaultRouting || !isAddress(contractAddr)) return;
+    const signer = await ensureSigner();
+    if (!signer) return;
+    setBusy(true);
+    try {
+      const v = new Contract(vaultRouting.vaultAddr, VAULT_POOL0_ABI, signer);
+      const tx = await v.scheduleTargetChange(0, contractAddr);
+      setMsg({
+        kind: 'info',
+        text: `Scheduling Pool 0 switch to this distributor (${tx.hash.slice(0, 12)}...)`,
+      });
+      await tx.wait();
+      setMsg({
+        kind: 'ok',
+        text: 'Pool 0 switch scheduled! After the 7-day timelock finishes, click "Execute Pool 0 Switch Now" to start routing 50.7370 HMX/block here.',
+      });
+      await loadState();
+    } catch (err) {
+      setMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to schedule Pool 0 switch.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExecutePool0Switch = async () => {
+    setMsg(null);
+    if (!vaultRouting) return;
+    const signer = await ensureSigner();
+    if (!signer) return;
+    setBusy(true);
+    try {
+      const v = new Contract(vaultRouting.vaultAddr, VAULT_POOL0_ABI, signer);
+      const tx = await v.executeTargetChange(0);
+      setMsg({
+        kind: 'info',
+        text: `Executing Pool 0 switch (${tx.hash.slice(0, 12)}...)`,
+      });
+      await tx.wait();
+      setMsg({
+        kind: 'ok',
+        text: 'Pool 0 is now live on this distributor! All future releases (50.7370 HMX/12s) route directly here.',
+      });
+      await loadState();
+    } catch (err) {
+      setMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to execute Pool 0 switch.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCopy = () => {
     if (!contractAddr) return;
     void navigator.clipboard?.writeText(contractAddr);
@@ -436,6 +551,70 @@ export function ValidatorPoolDistributorCard({
 
       {summary && (
         <>
+          {vaultRouting && (() => {
+            const isActiveTarget =
+              vaultRouting.currentTarget.toLowerCase() === contractAddr.toLowerCase();
+            const isPendingHere =
+              vaultRouting.pendingTarget.toLowerCase() === contractAddr.toLowerCase() &&
+              vaultRouting.pendingEta > 0;
+            const timelockDone = isPendingHere && vaultRouting.chainNow >= vaultRouting.pendingEta;
+            const etaLabel = isPendingHere
+              ? new Date(vaultRouting.pendingEta * 1000).toLocaleString()
+              : '';
+
+            if (isActiveTarget) {
+              return (
+                <div className="px-3.5 py-2.5 rounded-md border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs flex items-center gap-2">
+                  <Check className="w-4 h-4 shrink-0 text-emerald-700" />
+                  <span>
+                    Pool 0 Vault routing is active here (50.7370 HMX / 12s block streams directly to this contract).
+                  </span>
+                </div>
+              );
+            }
+
+            return (
+              <div className="p-3.5 rounded-md border bg-amber-50 border-amber-200 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="font-semibold">
+                    {isPendingHere
+                      ? timelockDone
+                        ? 'Pool 0 Switch Ready to Execute'
+                        : 'Pool 0 Switch Scheduled (7-Day Timelock Active)'
+                      : 'Pool 0 Vault Currently Points to Old Delegation Contract'}
+                  </div>
+                  <div className="text-[11px] text-amber-900/90 font-mono break-all">
+                    Current target: {shortHash(vaultRouting.currentTarget, 8, 6)}
+                    {isPendingHere && !timelockDone && ` · Unlocks: ${etaLabel}`}
+                    {isPendingHere && timelockDone && ' · Timelock finished — ready now'}
+                  </div>
+                </div>
+                {isVaultOwner && !isPendingHere && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleSchedulePool0Switch()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md whitespace-nowrap"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    <span>{busy ? 'Confirm in Wallet...' : 'Schedule Pool 0 Switch (7d)'}</span>
+                  </button>
+                )}
+                {isVaultOwner && timelockDone && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleExecutePool0Switch()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md whitespace-nowrap"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    <span>{busy ? 'Confirm in Wallet...' : 'Execute Pool 0 Switch Now'}</span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <div className="p-3 rounded-md bg-slate-50 border border-slate-200">
               <div className="text-slate-500">Contract Balance</div>
