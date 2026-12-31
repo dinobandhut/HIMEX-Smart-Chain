@@ -34,6 +34,7 @@ import {
   getSavedMinerAddress,
   getSavedPublicValidatorAddress,
   getSavedValidatorManagerAddress,
+  getSavedValidatorPoolDistributorAddress,
 } from '../config/chain';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import {
@@ -255,50 +256,56 @@ export function BlockchainDashboardView({
         address: getSavedDelegationAddress(),
       },
       {
+        key: 'validatorPoolDistributor',
+        label: '5. HimexValidatorPoolDistributor (Pool 0)',
+        role: 'Equal-split validator reward distributor (manual claim + 24h auto-payout)',
+        address: getSavedValidatorPoolDistributorAddress(),
+      },
+      {
         key: 'miner',
-        label: '5. HimexPoWMiner (Pool 1)',
+        label: '6. HimexPoWMiner (Pool 1)',
         role: 'PoW / mobile mining reward pool (3B HMX cap)',
         address: getSavedMinerAddress(),
       },
       {
         key: 'communityV1',
-        label: '6. Community Distributor V1 (Pool 2 Live)',
+        label: '7. Community Distributor V1 (Pool 2 Live)',
         role: 'Live RPC, Explorer & Full Node reward distributor',
         address: DEFAULT_COMMUNITY_DISTRIBUTOR_ADDRESS,
       },
       {
         key: 'communityV2',
-        label: '7. Community Distributor V2 (Auto-Payout)',
+        label: '8. Community Distributor V2 (Auto-Payout)',
         role: 'Upgraded 24h auto-push payoutAll() contract (pending 7d switch)',
         address: DEFAULT_COMMUNITY_DISTRIBUTOR_V2_ADDRESS,
       },
       {
         key: 'publicRegistry',
-        label: '8. HimexPublicValidatorRegistry',
+        label: '9. HimexPublicValidatorRegistry',
         role: `External validator bond registry ($${PUBLIC_VALIDATOR_REQUIRED_USDT.toLocaleString()} USDT eq.)`,
         address: getSavedPublicValidatorAddress(),
       },
       {
         key: 'validatorManager',
-        label: '9. HimexValidatorManager',
+        label: '10. HimexValidatorManager',
         role: 'Validator reward accounting & management',
         address: getSavedValidatorManagerAddress(),
       },
       {
         key: 'depositContract',
-        label: '10. DepositContract (Beacon PoS)',
+        label: '11. DepositContract (Beacon PoS)',
         role: 'Consensus deposit contract (0x01 auto-withdrawal)',
         address: DEFAULT_DEPOSIT_CONTRACT_ADDRESS,
       },
       {
         key: 'quantumShield',
-        label: '11. HimexQuantumShield',
+        label: '12. HimexQuantumShield',
         role: 'Post-quantum signature commitment verifier',
         address: DEFAULT_QUANTUM_SHIELD_ADDRESS,
       },
       {
         key: 'whmx',
-        label: '12. WHMX (Wrapped HMX)',
+        label: '13. WHMX (Wrapped HMX)',
         role: 'ERC-20 wrapped native HMX token contract',
         address: DEFAULT_WHMX_ADDRESS,
       },

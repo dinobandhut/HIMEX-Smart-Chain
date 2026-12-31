@@ -476,3 +476,33 @@ export function saveCommunityDistributorAddress(address: string): void {
     window.localStorage.removeItem(STORAGE_COMMUNITY_DISTRIBUTOR_KEY);
   }
 }
+
+export const DEFAULT_VALIDATOR_POOL_DISTRIBUTOR_ADDRESS = '0xbB2595a8b4e803E7249cCd821F74dBf488339e87';
+const STORAGE_VALIDATOR_POOL_DISTRIBUTOR_KEY = 'himex_validator_pool_distributor_address';
+
+export function getSavedValidatorPoolDistributorAddress(): string {
+  const envAddr = (import.meta.env.VITE_HIMEX_VALIDATOR_POOL_DISTRIBUTOR_ADDRESS as string | undefined)?.trim() || '';
+  if (typeof window === 'undefined') return envAddr || DEFAULT_VALIDATOR_POOL_DISTRIBUTOR_ADDRESS;
+  const params = new URLSearchParams(window.location.search);
+  const queryAddr = params.get('validatorPoolDistributor')?.trim() || '';
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+    window.localStorage.setItem(STORAGE_VALIDATOR_POOL_DISTRIBUTOR_KEY, queryAddr);
+    return queryAddr;
+  }
+  return (
+    window.localStorage.getItem(STORAGE_VALIDATOR_POOL_DISTRIBUTOR_KEY)?.trim() ||
+    envAddr ||
+    DEFAULT_VALIDATOR_POOL_DISTRIBUTOR_ADDRESS
+  );
+}
+
+export function saveValidatorPoolDistributorAddress(address: string): void {
+  if (typeof window === 'undefined') return;
+  const trimmed = address.trim();
+  if (trimmed) {
+    window.localStorage.setItem(STORAGE_VALIDATOR_POOL_DISTRIBUTOR_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(STORAGE_VALIDATOR_POOL_DISTRIBUTOR_KEY);
+  }
+}
+

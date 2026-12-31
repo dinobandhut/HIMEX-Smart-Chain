@@ -64,6 +64,7 @@ import {
 } from './ValidatorDelegationModal';
 import { ValidatorNodeModal } from './ValidatorNodeModal';
 import { EmissionVault300YCard } from './EmissionVault300YCard';
+import { ValidatorPoolDistributorCard } from './ValidatorPoolDistributorCard';
 import { EthereumProvider } from '../hooks/useMetaMask';
 
 export function ContractsView({
@@ -2797,6 +2798,18 @@ export function ValidatorsView({
         isChainOwner={isChainOwner}
         activeValidatorCount={validators.length}
         getEffectiveGasPriceWei={getEffectiveGasPriceWei}
+        onOpenWalletModal={onOpenWalletModal}
+        onSwitchToTataChain={onSwitchToTataChain}
+        onRefreshWallet={onRefreshWallet}
+      />
+
+      {/* Pool 0 Validator Reward Distributor (4B HMX Equal Split + Manual Claim & 24h Auto-Payout) */}
+      <ValidatorPoolDistributorCard
+        rpcUrl={effectiveRpcUrl}
+        walletAccount={walletAccount}
+        activeProvider={activeProvider}
+        isReadOnly={isReadOnly}
+        isTataNetwork={isTataNetwork}
         onOpenWalletModal={onOpenWalletModal}
         onSwitchToTataChain={onSwitchToTataChain}
         onRefreshWallet={onRefreshWallet}
