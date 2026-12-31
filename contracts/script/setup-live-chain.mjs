@@ -856,37 +856,79 @@ async function deployValidatorPoolDistributor(provider) {
     // Use verified fallback list above
   }
 
-  console.log('\n1/4 Deploying HimexValidatorPoolDistributor (Pool 0 equal 24h auto-push) ...');
-  const factory = new ethers.ContractFactory(abi, bytecode, wallet);
-  const deployed = await factory.deploy(wallet.address, wallet.address, gasOverrides);
-  console.log('  tx:', deployed.deploymentTransaction()?.hash);
-  await deployed.waitForDeployment();
-  const distAddr = await deployed.getAddress();
-  console.log('  DEPLOYED:', distAddr);
+  const existingDist = (process.env.EXISTING_VALIDATOR_POOL_DISTRIBUTOR || '').trim();
+  let distAddr = '';
+  if (existingDist && ethers.isAddress(existingDist)) {
+    const existingCode = await provider.getCode(existingDist);
+    if (!existingCode || existingCode === '0x') {
+      throw new Error(`No contract code found at EXISTING_VALIDATOR_POOL_DISTRIBUTOR=${existingDist}`);
+    }
+    distAddr = ethers.getAddress(existingDist);
+    console.log('\n1/4 Reusing existing HimexValidatorPoolDistributor:', distAddr);
+  } else {
+    console.log('\n1/4 Deploying HimexValidatorPoolDistributor (Pool 0 equal 24h auto-push) ...');
+    const factory = new ethers.ContractFactory(abi, bytecode, wallet);
+    const deployed = await factory.deploy(wallet.address, wallet.address, gasOverrides);
+    console.log('  tx:', deployed.deploymentTransaction()?.hash);
+    await deployed.waitForDeployment();
+    distAddr = await deployed.getAddress();
+    console.log('  DEPLOYED:', distAddr);
+  }
 
-  console.log(`\n2/4 Registering ${validators.length} active validator(s) with equal weight (10000 bps each) ...`);
   const valDist = new ethers.Contract(distAddr, abi, wallet);
-  const indices = validators.map((v) => v.index);
-  const wallets = validators.map((v) => v.wallet);
-  const hashes = validators.map((v) => ethers.keccak256(v.pubkey));
-  const labels = validators.map((v) => `Genesis Validator #${v.index}`);
-  const weights = validators.map(() => 10_000);
-  const txAdd = await valDist.batchAddValidators(indices, wallets, hashes, labels, weights, {
-    ...gasOverrides,
-    gasLimit: 900_000n,
-  });
-  console.log('  batchAddValidators tx:', txAdd.hash);
-  await txAdd.wait();
-  console.log(`  Registered ${validators.length} validator(s) OK`);
+  const currentCount = Number(await valDist.validatorCount());
+  console.log(`\n2/4 Registering ${validators.length} active validator(s) with equal weight (10000 bps each) ...`);
+  if (currentCount >= validators.length) {
+    console.log(`  Already has ${currentCount} validator(s) registered — skipping batchAddValidators.`);
+  } else {
+    const existingEntries = currentCount > 0 ? await valDist.getAllValidators() : [];
+    const usedHashes = new Set(existingEntries.map((e) => String(e.pubkeyHash).toLowerCase()));
+    const toAdd = validators.filter((v) => !usedHashes.has(ethers.keccak256(v.pubkey).toLowerCase()));
+    if (toAdd.length === 0) {
+      console.log('  All active validators are already registered.');
+    } else {
+      const indices = toAdd.map((v) => v.index);
+      const wallets = toAdd.map((v) => v.wallet);
+      const hashes = toAdd.map((v) => ethers.keccak256(v.pubkey));
+      const labels = toAdd.map((v) => `Genesis Validator #${v.index}`);
+      const weights = toAdd.map(() => 10_000);
+      let batchGasLimit = BigInt(Math.max(1_500_000, toAdd.length * 360_000));
+      try {
+        const est = await valDist.batchAddValidators.estimateGas(indices, wallets, hashes, labels, weights);
+        const buffered = (est * 130n) / 100n;
+        batchGasLimit = buffered > batchGasLimit ? buffered : batchGasLimit;
+      } catch {
+        // Keep calculated generous fallback above
+      }
+      const txAdd = await valDist.batchAddValidators(indices, wallets, hashes, labels, weights, {
+        ...gasOverrides,
+        gasLimit: batchGasLimit,
+      });
+      console.log(`  batchAddValidators (gasLimit=${batchGasLimit}) tx:`, txAdd.hash);
+      await txAdd.wait();
+      console.log(`  Registered ${toAdd.length} validator(s) OK`);
+    }
+  }
 
   console.log('\n3/4 Handing manager & safe 2-step ownership to Governance ...');
   if (govAddr) {
-    const txM = await valDist.setManager(govAddr, { ...gasOverrides, gasLimit: 120_000n });
-    console.log('  setManager(gov) tx:', txM.hash);
-    await txM.wait();
-    const txO = await valDist.transferOwnership(govAddr, { ...gasOverrides, gasLimit: 120_000n });
-    console.log('  transferOwnership(gov) tx:', txO.hash);
-    await txO.wait();
+    const curManager = await valDist.manager();
+    if (curManager.toLowerCase() !== govAddr.toLowerCase()) {
+      const txM = await valDist.setManager(govAddr, { ...gasOverrides, gasLimit: 120_000n });
+      console.log('  setManager(gov) tx:', txM.hash);
+      await txM.wait();
+    } else {
+      console.log('  manager already set to Governance:', govAddr);
+    }
+    const curOwner = await valDist.owner();
+    const curPending = await valDist.pendingOwner();
+    if (curOwner.toLowerCase() !== govAddr.toLowerCase() && curPending.toLowerCase() !== govAddr.toLowerCase()) {
+      const txO = await valDist.transferOwnership(govAddr, { ...gasOverrides, gasLimit: 120_000n });
+      console.log('  transferOwnership(gov) tx:', txO.hash);
+      await txO.wait();
+    } else {
+      console.log('  ownership/pendingOwner already set to Governance:', govAddr);
+    }
     console.log('  Manager & pendingOwner set to Governance:', govAddr);
   } else {
     console.log('  No live Governance detected — wallet remains owner/manager.');
