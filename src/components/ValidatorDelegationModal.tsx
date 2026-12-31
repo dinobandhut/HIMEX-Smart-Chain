@@ -489,43 +489,23 @@ export function ValidatorDelegationModal({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex flex-col sm:flex-row sm:items-end gap-2">
-                    <div className="flex-1">
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        HimexValidatorDelegation Contract Address
-                      </label>
-                      <input
-                        type="text"
-                        value={draftContractAddr}
-                        onChange={(e) => setDraftContractAddr(e.target.value)}
-                        placeholder="0x... (Deploy below as owner or paste vault address)"
-                        className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md"
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={loadingState || !draftContractAddr.trim()}
-                        onClick={() => {
-                          setMsg(null);
-                          setShowCustomVaultInput(false);
-                          void loadPosition(draftContractAddr);
-                        }}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md whitespace-nowrap"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingState ? 'animate-spin' : ''}`} />
-                        <span>Load</span>
-                      </button>
-                      {showCustomVaultInput && (
-                        <button
-                          type="button"
-                          onClick={() => setShowCustomVaultInput(false)}
-                          className="px-3 py-2 text-xs text-slate-600 border border-slate-300 rounded-md"
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <span className="font-mono break-all">
+                      Contract: <span className="text-slate-900">{draftContractAddr || 'Not configured'}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={loadingState || !draftContractAddr.trim()}
+                      onClick={() => {
+                        setMsg(null);
+                        setShowCustomVaultInput(false);
+                        void loadPosition(draftContractAddr);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-200 rounded whitespace-nowrap"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${loadingState ? 'animate-spin' : ''}`} />
+                      <span>Refresh</span>
+                    </button>
                   </div>
                 )}
               </>

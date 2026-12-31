@@ -35,6 +35,14 @@ import {
   getSavedPublicValidatorAddress,
   getSavedValidatorManagerAddress,
   getSavedValidatorPoolDistributorAddress,
+  saveCommunityDistributorAddress,
+  saveDelegationAddress,
+  saveEmissionVault300YAddress,
+  saveGovernanceAddress,
+  saveMinerAddress,
+  savePublicValidatorAddress,
+  saveValidatorManagerAddress,
+  saveValidatorPoolDistributorAddress,
 } from '../config/chain';
 import { EthereumProvider } from '../hooks/useMetaMask';
 import {
@@ -1157,9 +1165,15 @@ export function BlockchainDashboardView({
               All live Chain 810161 addresses listed row by row. Balances queried directly from {rpcUrl}.
             </p>
           </div>
-          {balanceRefreshing && (
-            <span className="text-xs text-slate-500 font-mono">Checking balances...</span>
-          )}
+          <button
+            type="button"
+            disabled={balanceRefreshing}
+            onClick={() => void fetchOnChainBalances()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md whitespace-nowrap"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${balanceRefreshing ? 'animate-spin' : ''}`} />
+            <span>{balanceRefreshing ? 'Loading...' : 'Load All'}</span>
+          </button>
         </div>
 
         {/* Mobile stacked rows (zero horizontal clipping) */}
@@ -1181,7 +1195,32 @@ export function BlockchainDashboardView({
                 <div className="bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 font-mono text-[11px] text-slate-800 break-all">
                   {item.address}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const loadMap: Record<string, () => void> = {
+                      vault300y: () => { saveEmissionVault300YAddress(item.address); onNavigate('validators'); },
+                      governance: () => { saveGovernanceAddress(item.address); onNavigate('infrastructure'); },
+                      delegation: () => { saveDelegationAddress(item.address); onNavigate('validators'); },
+                      validatorPoolDistributor: () => { saveValidatorPoolDistributorAddress(item.address); onNavigate('validators'); },
+                      miner: () => { saveMinerAddress(item.address); onNavigate('mining'); },
+                      communityV1: () => { saveCommunityDistributorAddress(item.address); onNavigate('infrastructure'); },
+                      communityV2: () => { saveCommunityDistributorAddress(item.address); onNavigate('infrastructure'); },
+                      publicRegistry: () => { savePublicValidatorAddress(item.address); onNavigate('validators'); },
+                      validatorManager: () => { saveValidatorManagerAddress(item.address); onNavigate('validators'); },
+                      whmx: () => onNavigate('tokens'),
+                    };
+                    const loader = loadMap[item.key];
+                    return loader ? (
+                      <button
+                        type="button"
+                        onClick={loader}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Load</span>
+                      </button>
+                    ) : null;
+                  })()}
                   <CopyBtn value={item.address} label="Copy" />
                   <a
                     href={explorerLink}
@@ -1227,6 +1266,31 @@ export function BlockchainDashboardView({
                     </td>
                     <td className="py-3.5 px-5 text-right align-top">
                       <div className="inline-flex items-center justify-end gap-1.5">
+                        {(() => {
+                          const loadMap: Record<string, () => void> = {
+                            vault300y: () => { saveEmissionVault300YAddress(item.address); onNavigate('validators'); },
+                            governance: () => { saveGovernanceAddress(item.address); onNavigate('infrastructure'); },
+                            delegation: () => { saveDelegationAddress(item.address); onNavigate('validators'); },
+                            validatorPoolDistributor: () => { saveValidatorPoolDistributorAddress(item.address); onNavigate('validators'); },
+                            miner: () => { saveMinerAddress(item.address); onNavigate('mining'); },
+                            communityV1: () => { saveCommunityDistributorAddress(item.address); onNavigate('infrastructure'); },
+                            communityV2: () => { saveCommunityDistributorAddress(item.address); onNavigate('infrastructure'); },
+                            publicRegistry: () => { savePublicValidatorAddress(item.address); onNavigate('validators'); },
+                            validatorManager: () => { saveValidatorManagerAddress(item.address); onNavigate('validators'); },
+                            whmx: () => onNavigate('tokens'),
+                          };
+                          const loader = loadMap[item.key];
+                          return loader ? (
+                            <button
+                              type="button"
+                              onClick={loader}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded whitespace-nowrap"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              <span>Load</span>
+                            </button>
+                          ) : null;
+                        })()}
                         <CopyBtn value={item.address} label="Copy" />
                         <a
                           href={explorerLink}

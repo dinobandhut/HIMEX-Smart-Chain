@@ -583,22 +583,11 @@ nano .env
           )}
         </div>
 
-        {/* Connect existing address */}
-        <form onSubmit={handleSaveAddress} className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            placeholder="Paste deployed HimexGovernanceTimelock address (0x...)"
-            value={govAddrInput}
-            onChange={(e) => setGovAddrInput(e.target.value)}
-            className="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md whitespace-nowrap"
-          >
-            Connect Contract
-          </button>
-        </form>
+        {govAddr && (
+          <div className="text-[11px] text-slate-500 font-mono break-all">
+            Active Governance Contract: <span className="text-slate-800">{govAddr}</span>
+          </div>
+        )}
 
         {govStatus && (
           <div
@@ -768,84 +757,86 @@ nano .env
           </div>
         )}
 
-        {/* Deploy New Governance Contract */}
-        <form onSubmit={handleDeployGovernance} className="border-t border-slate-200 pt-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-slate-900">
-              Deploy New HimexGovernanceTimelock Contract (Chain 810161)
+        {/* Deploy New Governance Contract (Owner Only) */}
+        {isChainOwner && (
+          <form onSubmit={handleDeployGovernance} className="border-t border-slate-200 pt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-900">
+                Deploy New HimexGovernanceTimelock Contract (Chain 810161)
+              </div>
+              {!walletAccount && (
+                <button
+                  type="button"
+                  onClick={onOpenWalletModal}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                >
+                  <Wallet className="w-3.5 h-3.5" />
+                  <span>Connect Wallet</span>
+                </button>
+              )}
             </div>
-            {!walletAccount && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">
+                  Initial Governance Members (comma-separated 0x addresses)
+                </label>
+                <input
+                  type="text"
+                  value={deployMembersRaw}
+                  onChange={(e) => setDeployMembersRaw(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-600 mb-1">Quorum</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={deployQuorum}
+                    onChange={(e) => setDeployQuorum(e.target.value)}
+                    className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-600 mb-1">Vote (hrs)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="720"
+                    value={deployVotingHours}
+                    onChange={(e) => setDeployVotingHours(e.target.value)}
+                    className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-600 mb-1">Delay (hrs)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="720"
+                    value={deployTimelockHours}
+                    onChange={(e) => setDeployTimelockHours(e.target.value)}
+                    className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">
+                After deploying, transfer ownership of <span className="font-mono">0x0000...8101</span>{savedRegistryAddr ? ` & Registry (${shortHash(savedRegistryAddr)})` : ' & Registry'} from <span className="font-mono">0x3f48...1556</span> to the Governance contract.
+                {isChainOwner ? ' (Connected wallet is current owner.)' : ''}
+              </span>
               <button
-                type="button"
-                onClick={onOpenWalletModal}
-                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                type="submit"
+                disabled={deploying}
+                className="px-4 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-md whitespace-nowrap"
               >
-                <Wallet className="w-3.5 h-3.5" />
-                <span>Connect Wallet</span>
+                {deploying ? 'Deploying...' : 'Deploy Governance'}
               </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] text-slate-600 mb-1">
-                Initial Governance Members (comma-separated 0x addresses)
-              </label>
-              <input
-                type="text"
-                value={deployMembersRaw}
-                onChange={(e) => setDeployMembersRaw(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
-              />
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Quorum</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={deployQuorum}
-                  onChange={(e) => setDeployQuorum(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Vote (hrs)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="720"
-                  value={deployVotingHours}
-                  onChange={(e) => setDeployVotingHours(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Delay (hrs)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="720"
-                  value={deployTimelockHours}
-                  onChange={(e) => setDeployTimelockHours(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-md"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-500">
-              After deploying, transfer ownership of <span className="font-mono">0x0000...8101</span>{savedRegistryAddr ? ` & Registry (${shortHash(savedRegistryAddr)})` : ' & Registry'} from <span className="font-mono">0x3f48...1556</span> to the Governance contract.
-              {isChainOwner ? ' (Connected wallet is current owner.)' : ''}
-            </span>
-            <button
-              type="submit"
-              disabled={deploying}
-              className="px-4 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-md whitespace-nowrap"
-            >
-              {deploying ? 'Deploying...' : 'Deploy Governance'}
-            </button>
-          </div>
-        </form>
+          </form>
+        )}
       </section>
 
       {/* 3. Server Connection & Fee-Recipient Setup Guide */}

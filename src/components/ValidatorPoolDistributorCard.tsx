@@ -391,50 +391,34 @@ export function ValidatorPoolDistributorCard({
             Splits Pool 0 emissions (50.7370 HMX / 12s block · 365,306.51 HMX/day in Era #0) equally across all active validators. Owner and every user/validator can manually distribute, push payouts, or claim anytime — zero owner drain backdoor.
           </p>
         </div>
-        {!walletAccount && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onOpenWalletModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md whitespace-nowrap"
+            onClick={() => void loadState()}
+            disabled={loading}
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md whitespace-nowrap"
           >
-            <Wallet className="w-3.5 h-3.5" />
-            <span>Connect Wallet</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
           </button>
-        )}
+          {!walletAccount && (
+            <button
+              type="button"
+              onClick={onOpenWalletModal}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md whitespace-nowrap"
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              <span>Connect Wallet</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
-          value={contractAddr}
-          onChange={(e) => {
-            const val = e.target.value.trim();
-            setContractAddr(val);
-            if (isAddress(val)) saveValidatorPoolDistributorAddress(val);
-          }}
-          placeholder="HimexValidatorPoolDistributor 0x..."
-          className="flex-1 min-w-[220px] px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700"
-        />
-        <button
-          type="button"
-          onClick={() => void loadState()}
-          disabled={loading}
-          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md whitespace-nowrap"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Load</span>
-        </button>
-        {isAddress(contractAddr) && (
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md whitespace-nowrap"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copied' : 'Copy Address'}</span>
-          </button>
-        )}
-      </div>
+      {isAddress(contractAddr) && (
+        <div className="text-[11px] text-slate-500 font-mono break-all">
+          Active Contract: <span className="text-slate-800">{contractAddr}</span>
+        </div>
+      )}
 
       {msg && (
         <div

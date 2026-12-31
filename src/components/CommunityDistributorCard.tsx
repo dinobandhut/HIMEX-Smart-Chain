@@ -98,10 +98,17 @@ export function CommunityDistributorCard({
   const [regEndpoint, setRegEndpoint] = useState<string>('');
   const [scoreInputs, setScoreInputs] = useState<Record<number, string>>({});
 
-  const isScorerOrOwner =
+  const isChainOwner =
     Boolean(walletAccount) &&
-    ((contractOwner && walletAccount!.toLowerCase() === contractOwner.toLowerCase()) ||
-      (contractScorer && walletAccount!.toLowerCase() === contractScorer.toLowerCase()));
+    !isReadOnly &&
+    Boolean(activeProvider) &&
+    walletAccount!.toLowerCase() === TATA_CHAIN_CONFIG.ownerAddress.toLowerCase();
+
+  const isScorerOrOwner =
+    isChainOwner ||
+    (Boolean(walletAccount) &&
+      ((contractOwner && walletAccount!.toLowerCase() === contractOwner.toLowerCase()) ||
+        (contractScorer && walletAccount!.toLowerCase() === contractScorer.toLowerCase())));
 
   const loadState = useCallback(
     async (addrOverride?: string) => {
@@ -395,49 +402,35 @@ export function CommunityDistributorCard({
             Receives the 3B HMX Community Pool from Genesis Vault 0x0000...8101. All 4 roles (RPC, Explorer, Full Node, Backup/Archive) are open equally to the owner and every normal operator — zero owner drain backdoor.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleDeploy}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md whitespace-nowrap"
-        >
-          <Rocket className="w-3.5 h-3.5" />
-          <span>{busy ? 'Working...' : 'Deploy V2 Distributor'}</span>
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
-          value={contractAddr}
-          onChange={(e) => {
-            const val = e.target.value.trim();
-            setContractAddr(val);
-            if (isAddress(val)) saveCommunityDistributorAddress(val);
-          }}
-          placeholder="Deploy above or paste HimexCommunityRewardDistributor 0x..."
-          className="flex-1 min-w-[220px] px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-700"
-        />
-        <button
-          type="button"
-          onClick={() => void loadState()}
-          disabled={loading}
-          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md whitespace-nowrap"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Load</span>
-        </button>
-        {isAddress(contractAddr) && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md whitespace-nowrap"
+            onClick={() => void loadState()}
+            disabled={loading}
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md whitespace-nowrap"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copied' : 'Copy Address'}</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
           </button>
-        )}
+          {isChainOwner && (
+            <button
+              type="button"
+              onClick={handleDeploy}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md whitespace-nowrap"
+            >
+              <Rocket className="w-3.5 h-3.5" />
+              <span>{busy ? 'Working...' : 'Deploy V2 Distributor'}</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {isAddress(contractAddr) && (
+        <div className="text-[11px] text-slate-500 font-mono break-all">
+          Active Contract: <span className="text-slate-800">{contractAddr}</span>
+        </div>
+      )}
 
       {msg && (
         <div

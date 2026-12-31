@@ -616,84 +616,14 @@ export function EmissionVault300YCard({
         )}
       </div>
 
-      {/* Vault Address Load Row */}
-      <div className="flex flex-wrap gap-3 items-end">
-        <div className="flex-1 min-w-[240px]">
-          <label className="block text-xs font-medium text-slate-700 mb-1">
-            HimexEmissionVault300Y Contract Address
-          </label>
-          <input
-            type="text"
-            value={vaultAddr}
-            onChange={(e) => setVaultAddr(e.target.value)}
-            placeholder="0x... (Deploy below once or paste deployed vault address)"
-            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
-          />
+      {isAddress(vaultAddr) && (
+        <div className="text-[11px] text-slate-500 font-mono break-all">
+          Active Vault Contract: <span className="text-slate-800">{vaultAddr}</span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={!vaultAddr.trim() || loading}
-            onClick={() => {
-              setMsg(null);
-              void loadVaultStatus(vaultAddr);
-            }}
-            className="px-4 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md"
-          >
-            Load Vault
-          </button>
-          {vaultAddr && isAddress(vaultAddr) && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(vaultAddr);
-                  setCopiedKey('addr');
-                  setTimeout(() => setCopiedKey(null), 2000);
-                }}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md whitespace-nowrap"
-              >
-                {copiedKey === 'addr' ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-700" />
-                    <span className="text-emerald-700">Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const shareUrl = `${window.location.origin}/?vault300y=${vaultAddr}`;
-                  void navigator.clipboard?.writeText(shareUrl);
-                  setCopiedKey('link');
-                  setTimeout(() => setCopiedKey(null), 2000);
-                }}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md whitespace-nowrap"
-              >
-                {copiedKey === 'link' ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-700" />
-                    <span className="text-emerald-700">Link Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span>Share Link</span>
-                  </>
-                )}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      )}
 
-      {/* Deploy New Vault */}
-      {(isChainOwner || !vaultOwner) && (
+      {/* Deploy New Vault (Owner Only) */}
+      {isChainOwner && (
         <div className="pt-3 border-t border-slate-100 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>

@@ -1612,39 +1612,32 @@ export function ValidatorsView({
             </button>
           )}
 
-          {/* Manager Contract Loader / 1-Click Deploy */}
-          <div className="flex flex-col md:flex-row md:items-end gap-3">
-            <div className="flex-1">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                HimexValidatorManager Contract Address (Owner Only)
-              </label>
-              <input
-                type="text"
-                value={managerAddr}
-                onChange={(e) => setManagerAddr(e.target.value)}
-                placeholder="0x... (Deploy in 1 click or paste existing contract address)"
-                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md"
-              />
+          {/* Active Manager Contract (read-only; switch from Official Protocol Addresses) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] text-slate-500 font-mono break-all">
+              Active Manager Contract: <span className="text-slate-800">{managerAddr || 'Not deployed'}</span>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
               <button
                 type="button"
                 disabled={loadingManager || !managerAddr.trim()}
                 onClick={() => void loadValidatorManager()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-200 rounded-md"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingManager ? 'animate-spin' : ''}`} />
-                <span>Load</span>
+                <span>Refresh</span>
               </button>
-              <button
-                type="button"
-                disabled={deployingManager}
-                onClick={() => void handleDeployValidatorManager()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
-              >
-                <Rocket className="w-3.5 h-3.5" />
-                <span>{deployingManager ? 'Deploying...' : 'Deploy Manager'}</span>
-              </button>
+              {isChainOwner && (
+                <button
+                  type="button"
+                  disabled={deployingManager}
+                  onClick={() => void handleDeployValidatorManager()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md"
+                >
+                  <Rocket className="w-3.5 h-3.5" />
+                  <span>{deployingManager ? 'Deploying...' : 'Deploy Manager'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2059,26 +2052,13 @@ export function ValidatorsView({
           </div>
         </div>
 
-        {/* Registry Contract Address Loader / 1-Click Owner Deploy */}
-        <div className="flex flex-col md:flex-row md:items-end gap-3">
-          <div className="flex-1">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              HimexPublicValidatorRegistry Contract Address{' '}
-              {discoveringPublicReg && (
-                <span className="font-normal text-slate-500">(Auto-detecting on-chain registry...)</span>
-              )}
-            </label>
-            <input
-              type="text"
-              value={publicRegAddr}
-              onChange={(e) => setPublicRegAddr(e.target.value)}
-              placeholder={
-                isChainOwner
-                  ? '0x... (Deploy in 1 click or paste existing registry address)'
-                  : 'Auto-detected once deployed by owner (or paste 0x...)'
-              }
-              className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md"
-            />
+        {/* Active Public Registry Contract (read-only; switch from Official Protocol Addresses) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] text-slate-500 font-mono break-all">
+            Active Registry Contract: <span className="text-slate-800">{publicRegAddr || 'Not configured'}</span>
+            {discoveringPublicReg && (
+              <span className="ml-1.5 font-sans text-slate-500">(Auto-detecting...)</span>
+            )}
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
             <button
@@ -2088,64 +2068,17 @@ export function ValidatorsView({
                 setPublicMsg(null);
                 void loadPublicValidatorRegistry();
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-200 rounded-md"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingPublicReg ? 'animate-spin' : ''}`} />
-              <span>Load</span>
+              <span>Refresh</span>
             </button>
-            {publicRegAddr && isAddress(publicRegAddr) && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(publicRegAddr);
-                    setCopiedPublicText('addr');
-                    setTimeout(() => setCopiedPublicText(null), 2000);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md whitespace-nowrap"
-                >
-                  {copiedPublicText === 'addr' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
-                      <span className="text-emerald-700">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const shareUrl = `${window.location.origin}/?publicValidator=${publicRegAddr}`;
-                    void navigator.clipboard?.writeText(shareUrl);
-                    setCopiedPublicText('link');
-                    setTimeout(() => setCopiedPublicText(null), 2000);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md whitespace-nowrap"
-                >
-                  {copiedPublicText === 'link' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
-                      <span className="text-emerald-700">Link Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span>Share Link</span>
-                    </>
-                  )}
-                </button>
-              </>
-            )}
             {isChainOwner && (
               <button
                 type="button"
                 disabled={deployingPublicReg}
                 onClick={() => void handleDeployPublicRegistry()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md whitespace-nowrap"
               >
                 <Rocket className="w-3.5 h-3.5" />
                 <span>{deployingPublicReg ? 'Deploying...' : 'Deploy Public Registry'}</span>
@@ -2608,86 +2541,26 @@ export function ValidatorsView({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-3 items-end">
-          <div className="flex-1 min-w-[240px]">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              HimexValidatorDelegation Contract Address{' '}
-              {discoveringVault && (
-                <span className="font-normal text-slate-500">(Auto-detecting on-chain vault...)</span>
-              )}
-            </label>
-            <input
-              type="text"
-              value={delegationAddr}
-              onChange={(e) => setDelegationAddr(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
-              placeholder={
-                isChainOwner
-                  ? '0x... (Deploy below in 1 click or paste existing vault address)'
-                  : 'Auto-detected once deployed by owner (or paste 0x...)'
-              }
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={!delegationAddr.trim()}
-              onClick={() => {
-                setVaultMsg(null);
-                void loadDelegationVaultOverview();
-              }}
-              className="px-4 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-300 rounded-md"
-            >
-              Load Vault
-            </button>
-            {delegationAddr && isAddress(delegationAddr) && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(delegationAddr);
-                    setCopiedVaultText('addr');
-                    setTimeout(() => setCopiedVaultText(null), 2000);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md whitespace-nowrap"
-                >
-                  {copiedVaultText === 'addr' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
-                      <span className="text-emerald-700">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const shareUrl = `${window.location.origin}/?delegation=${delegationAddr}`;
-                    void navigator.clipboard?.writeText(shareUrl);
-                    setCopiedVaultText('link');
-                    setTimeout(() => setCopiedVaultText(null), 2000);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md whitespace-nowrap"
-                >
-                  {copiedVaultText === 'link' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
-                      <span className="text-emerald-700">Link Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span>Share Link</span>
-                    </>
-                  )}
-                </button>
-              </>
+        {/* Active Delegation Vault Contract (read-only; switch from Official Protocol Addresses) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] text-slate-500 font-mono break-all">
+            Active Delegation Vault: <span className="text-slate-800">{delegationAddr || 'Not configured'}</span>
+            {discoveringVault && (
+              <span className="ml-1.5 font-sans text-slate-500">(Auto-detecting...)</span>
             )}
           </div>
+          <button
+            type="button"
+            disabled={!delegationAddr.trim()}
+            onClick={() => {
+              setVaultMsg(null);
+              void loadDelegationVaultOverview();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-200 rounded-md whitespace-nowrap"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
         </div>
 
         {isChainOwner && (
