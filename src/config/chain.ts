@@ -382,6 +382,7 @@ const STORAGE_EMISSION_VAULT_300Y_KEY = 'himex_emission_vault_300y_address';
 
 const STALE_VAULT_300Y_ADDRESSES = new Set([
   '0x06411ac137253738e2df8652b0d7fe88241b6b83', // previous non-genesis vault deployment (0 HMX)
+  '0xe8b631accd98ea832b563159cf95a16bcadf53b7', // accidental duplicate vault deployment (0 HMX)
 ]);
 
 export function getSavedEmissionVault300YAddress(): string {
@@ -429,16 +430,26 @@ export const EIP1559_FEE_CONFIG = {
 export const DEFAULT_GOVERNANCE_ADDRESS = '0x0c7bDEd902F6ce4AC0Ad070B361541618fA75500';
 const STORAGE_GOVERNANCE_ADDRESS_KEY = 'himex_governance_timelock_address';
 
+const STALE_GOVERNANCE_ADDRESSES = new Set([
+  '0x56d2f080fd4f97ae437210da2b1e08e3b506db76', // Community Distributor V2 (not Governance)
+]);
+
 export function getSavedGovernanceAddress(): string {
-  const envAddr = (import.meta.env.VITE_HIMEX_GOVERNANCE_ADDRESS as string | undefined)?.trim() || '';
+  const rawEnv = (import.meta.env.VITE_HIMEX_GOVERNANCE_ADDRESS as string | undefined)?.trim() || '';
+  const envAddr = rawEnv && !STALE_GOVERNANCE_ADDRESSES.has(rawEnv.toLowerCase()) ? rawEnv : '';
   if (typeof window === 'undefined') return envAddr || DEFAULT_GOVERNANCE_ADDRESS;
   const params = new URLSearchParams(window.location.search);
   const queryAddr = params.get('governance')?.trim() || '';
-  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr)) {
+  if (/^0x[0-9a-fA-F]{40}$/.test(queryAddr) && !STALE_GOVERNANCE_ADDRESSES.has(queryAddr.toLowerCase())) {
     window.localStorage.setItem(STORAGE_GOVERNANCE_ADDRESS_KEY, queryAddr);
     return queryAddr;
   }
-  return window.localStorage.getItem(STORAGE_GOVERNANCE_ADDRESS_KEY)?.trim() || envAddr || DEFAULT_GOVERNANCE_ADDRESS;
+  const saved = window.localStorage.getItem(STORAGE_GOVERNANCE_ADDRESS_KEY)?.trim() || '';
+  if (saved && STALE_GOVERNANCE_ADDRESSES.has(saved.toLowerCase())) {
+    window.localStorage.removeItem(STORAGE_GOVERNANCE_ADDRESS_KEY);
+    return envAddr || DEFAULT_GOVERNANCE_ADDRESS;
+  }
+  return saved || envAddr || DEFAULT_GOVERNANCE_ADDRESS;
 }
 
 export function saveGovernanceAddress(address: string): void {
